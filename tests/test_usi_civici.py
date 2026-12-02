@@ -79,6 +79,10 @@ def test_unione_catasto(tmp_path):
         for ref in ("IT.AGE.PLA.H539_000600.92", "IT.AGE.PLA.H539_000700.26-a", "IT.AGE.PLA.H539_0006A0.STRADA")
     ]
     (cat / "finto.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feat}))
+    # come i *_map.gml veri: solo fogli, nessuna particella
+    fogli = [{"type": "Feature", "properties": {"INSPIREID_LOCALID": "IT.AGE.MAP.H539_000600"},
+              "geometry": {"type": "Polygon", "coordinates": quadrato}}]
+    (cat / "H539_map.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": fogli}))
     out = tmp_path / "out.geojson"
     r = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "usi_civici_catasto.py"), "--catasto", str(cat),

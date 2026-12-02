@@ -84,8 +84,14 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
             g["_particella"] = g[col_particella].map(norm_particella)
         elif campo := campo_rif(g.columns):
             parti_rif = g[campo].map(scomponi)
-            g = g[parti_rif.notna()].copy()  # scarta strade, acque e codici non riconosciuti
-            g[["_cc", "_foglio", "_particella"]] = pd.DataFrame(parti_rif.dropna().tolist(), index=g.index)
+            g = g[parti_rif.notna()].copy()  # scarta fogli (IT.AGE.MAP), strade, acque, codici ignoti
+            if g.empty:
+                print(f"  {f.name}: nessuna particella (file dei fogli?)", file=sys.stderr)
+                continue
+            parti_rif = parti_rif[parti_rif.notna()]
+            g["_cc"] = [t[0] for t in parti_rif]
+            g["_foglio"] = [t[1] for t in parti_rif]
+            g["_particella"] = [t[2] for t in parti_rif]
         else:
             sys.exit(f"{f.name}: non trovo un campo con il riferimento catastale "
                      f"({', '.join(CAMPI_RIF)}); usa --col-foglio e --col-particella. "
