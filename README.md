@@ -28,6 +28,8 @@ Il primo strato è quello degli **usi civici**: gli atti e le particelle catasta
 | Solo posizione indicativa: la particella madre oggi è molto più grande o più piccola | 67 |
 | Non collocabili ([elenco](data/processed/usi_civici/particelle_non_trovate.csv)) | 7 |
 
+🔎 **Serve aiuto per la verifica**: le voci incerte sono raccolte, con priorità e cosa fare, in [`da_verificare.csv`](data/processed/usi_civici/da_verificare.csv) (133 voci, 29 ad alta priorità). Come si fa: [docs/verifica.md](docs/verifica.md).
+
 Quasi tutte le particelle hanno stato **LEGITTIMATO**: erano terre civiche occupate da privati e l'occupazione è stata regolarizzata negli anni '30 con un canone (L. 1766/1927, art. 9). Non sono quindi, di norma, l'attuale demanio civico collettivo: per quello servono altre fonti (vedi [docs/usi_civici.md](docs/usi_civici.md)).
 
 ## Struttura
@@ -42,10 +44,12 @@ data/
     particelle.csv               una particella per riga, con id_atto
     particelle.geojson           (generato) particelle in mappa, con l'affidabilità dell'abbinamento
     particelle_non_trovate.csv   (generato) particelle da cercare a mano
+    da_verificare.csv            (generato) lista di lavoro; stato/esito/fonte si compilano a mano
 scripts/
   usi_civici_estrai.py           .xls -> CSV
   catasto_scarica.py             scarica la cartografia catastale dei 3 comuni
   usi_civici_catasto.py          CSV + cartografia catastale -> GeoJSON
+  lista_verifica.py              GeoJSON -> lista delle particelle da verificare
 mappa/index.html                 la mappa web (Leaflet)
 .github/workflows/
   verifica.yml                   test a ogni modifica
@@ -69,13 +73,14 @@ python scripts/usi_civici_estrai.py      # rigenera i CSV dai .xls
 pytest                                   # controlla che tutto torni
 ```
 
-Per rigenerare la mappa **non serve il tuo computer**: su GitHub vai in *Actions → Aggiorna mappa → Run workflow*. In circa 5 minuti scarica la cartografia catastale aggiornata, rifà l'abbinamento, salva il GeoJSON e ripubblica la mappa. Parte anche da sola il 3 febbraio e il 3 agosto, quando l'Agenzia delle Entrate aggiorna i dati.
+Per rigenerare la mappa **non serve il tuo computer**: su GitHub vai in *Actions → Aggiorna mappa → Run workflow*. In circa 5 minuti scarica la cartografia catastale aggiornata, rifà l'abbinamento, aggiorna la lista di verifica, salva i risultati e ripubblica la mappa. Parte anche da sola il 3 febbraio e il 3 agosto, quando l'Agenzia delle Entrate aggiorna i dati.
 
 In locale (scarica ~1,5 GB):
 
 ```bash
 python scripts/catasto_scarica.py        # estrae i 3 comuni in data/raw/catasto/
 python scripts/usi_civici_catasto.py     # crea particelle.geojson
+python scripts/lista_verifica.py         # aggiorna da_verificare.csv senza perdere gli esiti
 python -m http.server                    # poi apri http://localhost:8000/mappa/
 ```
 

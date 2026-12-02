@@ -40,6 +40,9 @@ jobs:
       - name: Unisci particelle e cartografia
         run: python scripts/usi_civici_catasto.py
 
+      - name: Aggiorna la lista delle particelle da verificare (conserva gli esiti già compilati)
+        run: python scripts/lista_verifica.py
+
       - name: Conserva i risultati come artefatto
         uses: actions/upload-artifact@v4
         with:
@@ -47,11 +50,13 @@ jobs:
           path: |
             data/processed/usi_civici/particelle.geojson
             data/processed/usi_civici/particelle_non_trovate.csv
+            data/processed/usi_civici/da_verificare.csv
           retention-days: 30
 
       - name: Salva nella repo (solo se qualcosa è cambiato)
         run: |
-          git add data/processed/usi_civici/particelle.geojson data/processed/usi_civici/particelle_non_trovate.csv
+          git add data/processed/usi_civici/particelle.geojson data/processed/usi_civici/particelle_non_trovate.csv \
+                  data/processed/usi_civici/da_verificare.csv
           if git diff --cached --quiet; then
             echo "Nessuna modifica."
           else
