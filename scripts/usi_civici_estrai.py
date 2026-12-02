@@ -166,7 +166,7 @@ def aggiungi_toponimi(particelle: list[dict], tabella: dict, percorso: Path) -> 
     mancanti = sorted({(p["comune"], p["localita"]) for p in particelle
                        if p["localita"] and (p["comune"], p["localita"]) not in tabella})
     if mancanti:
-        elenco = "\n".join(f"  {c},{l}" for c, l in mancanti)
+        elenco = "\n".join(f"  {c},{loc}" for c, loc in mancanti)
         sys.exit(f"Località non presenti in {percorso}: aggiungile (comune,localita_originale,"
                  f"toponimo,toponimo_prefisso,note) e rilancia lo script.\n{elenco}")
     for p in particelle:
