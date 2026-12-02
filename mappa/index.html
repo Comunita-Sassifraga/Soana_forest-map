@@ -51,7 +51,7 @@
     <h2>In mappa</h2>
     <div class="numeri">
       <div class="numero"><b id="n-mappa">–</b><span>particelle degli atti</span></div>
-      <div class="numero"><b id="n-ettari">–</b><span>ettari</span></div>
+      <div class="numero"><b id="n-ettari">–</b><span>ettari citati negli atti</span></div>
     </div>
     <p class="piccolo" id="n-mancanti"></p>
 
@@ -89,7 +89,8 @@ const ALTRO = "#555";
 const CORR = [
   ["esatta",       p => p.corrispondenza.startsWith("esatta"),       "Esatto (stesso numero e superficie)",          "#333", null, 0.7],
   ["verificare",   p => p.corrispondenza.startsWith("da verificare"), "Stesso numero, superficie diversa",            "#333", "1 4", 0.45],
-  ["approssimata", p => p.corrispondenza.startsWith("approssimata"),  "Approssimato (era una porzione della particella)", "#1f4e79", "6 4", 0.3],
+  ["approssimata", p => p.corrispondenza.startsWith("approssimata: porzione"), "Approssimato (porzione di questa particella)", "#1f4e79", "6 4", 0.3],
+  ["punto",        p => p.corrispondenza.startsWith("approssimata: solo"),   "Solo posizione indicativa (punto)",           "#1f4e79", null, 0.9],
 ];
 const corrDi = p => (CORR.find(c => c[1](p)) || CORR[0])[0];
 const FONTI_DATI = ["dati/particelle.geojson", "../data/processed/usi_civici/particelle.geojson"];
@@ -128,8 +129,9 @@ function stile(f) {
 function scheda(p) {
   const righe = [
     ["Comune", p.comune], ["Foglio / particella", p.rif_catastale], ["Particelle nell'atto", p.particelle_atto],
+    ["Superficie (mappa attuale)", p.corrispondenza.startsWith("approssimata: solo") ? "" : mq(p.area_mappa_mq)],
     ["Abbinamento", p.corrispondenza],
-    ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)], ["Superficie (mappa)", mq(p.area_mappa_mq)],
+    ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)],
     ["Stato", p.status], ["Atto", `${p.forma || ""} – ${p.tipo || ""}`], ["Data atto", dataIt(p.data)], ["Note", p.note],
   ].filter(([, v]) => v);
   return `<table class="scheda">${righe.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
@@ -154,6 +156,7 @@ function scheda(p) {
 
   const strato = L.geoJSON(null, {
     style: stile,
+    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7 }),
     onEachFeature: (f, l) => {
       l.bindPopup(scheda(f.properties), { maxWidth: 360 });
       l.bindTooltip(`${f.properties.comune} ${f.properties.rif_catastale}`, { sticky: true });
@@ -186,7 +189,7 @@ function scheda(p) {
     const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi._uso.has(f.properties._uso) && attivi._corr.has(f.properties._corr));
     strato.clearLayers().addData({ type: "FeatureCollection", features: vis });
     document.getElementById("n-mappa").textContent = nAtto(vis).toLocaleString("it-IT");
-    const ha = vis.reduce((s, f) => s + (Number(f.properties.area_mappa_mq) || 0), 0) / 10000;
+    const ha = vis.reduce((s, f) => s + (Number(f.properties.superficie_mq) || 0), 0) / 10000;
     document.getElementById("n-ettari").textContent = ha.toLocaleString("it-IT", { maximumFractionDigits: 1 });
     if (adatta && vis.length) mappa.fitBounds(strato.getBounds(), { padding: [20, 20] });
   }

@@ -171,13 +171,18 @@ def main(argv=None) -> int:
                                       approssimate.reindex(columns=campi).assign(_tipo="madre")],
                                      ignore_index=True), geometry="geometry", crs=4326)
     gdf["area_mappa_mq"] = gdf.to_crs(32632).area.round().astype("Int64")
+    rapporto = gdf["area_mappa_mq"].astype(float) / gdf["superficie_mq"]
 
     # quanto ci si può fidare dell'abbinamento
-    rapporto = gdf["area_mappa_mq"].astype(float) / gdf["superficie_mq"]
     gdf["corrispondenza"] = "da verificare: superficie diversa"
     gdf.loc[rapporto.between(0.8, 1.25), "corrispondenza"] = "esatta"
     gdf.loc[gdf["superficie_mq"].fillna(0) <= 0, "corrispondenza"] = "esatta: superficie non indicata nell'atto"
     gdf.loc[gdf["_tipo"] == "madre", "corrispondenza"] = "approssimata: porzione di questa particella"
+    # se la particella madre è molto più grande (o piccola) di quanto citato negli atti,
+    # il poligono intero sarebbe fuorviante: si tiene solo un punto indicativo
+    fuori_scala = (gdf["_tipo"] == "madre") & ~rapporto.between(0.25, 4)
+    gdf.loc[fuori_scala, "corrispondenza"] = "approssimata: solo posizione indicativa"
+    gdf.loc[fuori_scala, "geometry"] = gdf.loc[fuori_scala].geometry.representative_point()
     gdf = gdf.drop(columns="_tipo")
 
     gdf = gdf.merge(atti, on="id_atto", how="left")  # id_atto multipli (aggregati) restano senza data
