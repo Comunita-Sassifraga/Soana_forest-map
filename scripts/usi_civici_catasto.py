@@ -71,7 +71,8 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
     parti = []
     for f in file:
         try:
-            g = gpd.read_file(f)
+            # alcuni poligoni del catasto hanno anelli non chiusi: li ripariamo invece di perdere il comune
+            g = gpd.read_file(f, engine="pyogrio", on_invalid="fix")
         except Exception as e:  # metadati o file non geografici dentro lo zip
             print(f"  salto {f.name}: {e}", file=sys.stderr)
             continue
@@ -96,6 +97,8 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
             sys.exit(f"{f.name}: non trovo un campo con il riferimento catastale "
                      f"({', '.join(CAMPI_RIF)}); usa --col-foglio e --col-particella. "
                      f"Colonne disponibili: {list(g.columns)}")
+        g = g[g.geometry.notna()].copy()
+        g["geometry"] = g.geometry.make_valid()
         parti.append(g[["_cc", "_foglio", "_particella", "geometry"]].to_crs(4326))
     if not parti:
         sys.exit(f"Nessun file cartografico leggibile in {cartella}")
