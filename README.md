@@ -1,5 +1,11 @@
 # Soana forest map
 
+[![Verifica dati](https://github.com/Comunita-Sassifraga/Soana_forest-map/actions/workflows/verifica.yml/badge.svg)](https://github.com/Comunita-Sassifraga/Soana_forest-map/actions/workflows/verifica.yml)
+[![Pubblica mappa](https://github.com/Comunita-Sassifraga/Soana_forest-map/actions/workflows/pubblica-mappa.yml/badge.svg)](https://comunita-sassifraga.github.io/Soana_forest-map/)
+[![Versione](https://img.shields.io/github/v/release/Comunita-Sassifraga/Soana_forest-map?label=versione)](CHANGELOG.md)
+[![Licenza: MIT](https://img.shields.io/badge/codice-MIT-blue)](LICENSE)
+[![Dati catastali: CC-BY 4.0](https://img.shields.io/badge/catasto-CC--BY%204.0-lightgrey)](docs/cartografia.md)
+
 Mappa GIS aperta della **Valle Soana** (Ronco Canavese, Valprato Soana, Ingria – Città metropolitana di Torino), curata da Comunità Sassifraga.
 *Open GIS map of Valle Soana, Piedmont (Italy). Documentation is in Italian.*
 
@@ -92,6 +98,16 @@ Il GeoJSON si apre anche in QGIS o in [geojson.io](https://geojson.io). Dettagli
 2. Mettilo in `data/raw/usi_civici/` (puoi tenere i vecchi: il nome contiene la data di estrazione) e rilancia lo script.
 3. Apri una pull request: i test girano da soli e `git diff` sui CSV mostra esattamente cosa è cambiato.
 4. Dopo l'unione lancia *Aggiorna mappa* per rifare l'abbinamento con il catasto.
+
+## Versioni
+
+La versione attuale è la **0.1** (vedi [CHANGELOG.md](CHANGELOG.md)). Ogni release su GitHub ha in allegato i file dei dati (GeoJSON e CSV) così come erano in quella versione: per citare o riusare i dati, usa quelli.
+
+Per pubblicare una nuova versione: aggiorna `CHANGELOG.md` e `CITATION.cff`, poi *Releases → Draft a new release*, tag `vX.Y.Z`. Il workflow *Rilascio* allega i file da solo.
+
+## Come citare
+
+Usa il pulsante *Cite this repository* su GitHub (da `CITATION.cff`) e cita anche le fonti dei dati: Regione Piemonte (usi civici) e Agenzia delle Entrate (cartografia catastale, CC-BY 4.0).
 
 ## Fonti e licenze
 

@@ -1,0 +1,70 @@
+name: Rilascio
+
+# Crea (se manca) la release di GitHub per un tag vX.Y.Z, con le note prese
+# da CHANGELOG.md, e allega i file dei dati. Parte quando:
+#  - si pubblica una release dal sito (Releases -> Draft a new release), oppure
+#  - si fa push di un tag v* da riga di comando.
+# Si può rilanciare senza danni: i file allegati vengono sostituiti.
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rilascio-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  rilascio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+
+      - name: Note di rilascio dal CHANGELOG
+        id: note
+        env:
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          versione="${TAG#v}"
+          awk -v v="$versione" '
+            $0 ~ "^## \\[" v "\\]" { dentro = 1; next }
+            dentro && /^## \[/ { exit }
+            dentro && /^\[[^]]+\]: / { next }
+            dentro { print }
+          ' CHANGELOG.md > note.md
+          if [ ! -s note.md ]; then
+            echo "::warning::Nessuna sezione [$versione] in CHANGELOG.md: note generiche."
+            echo "Vedi CHANGELOG.md." > note.md
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cat note.md
+
+      - name: Prepara i file da allegare
+        run: |
+          mkdir -p allegati
+          cp data/processed/usi_civici/particelle.geojson \
+             data/processed/usi_civici/particelle.csv \
+             data/processed/usi_civici/atti.csv \
+             data/processed/usi_civici/particelle_non_trovate.csv \
+             data/processed/usi_civici/da_verificare.csv \
+             data/toponimi.csv \
+             allegati/
+          (cd allegati && sha256sum -- * > SHA256SUMS.txt)
+          ls -la allegati
+
+      - name: Crea o aggiorna la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.note.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Soana forest map $TAG" --notes-file note.md --verify-tag
+          fi
+          gh release upload "$TAG" allegati/* --clobber
