@@ -47,6 +47,16 @@ Quindi questo primo strato mostra soprattutto **dove l'uso civico è stato liqui
 - A Ronco l'unica particella AFFRANCATA (`9/105`) ha superficie 0 e rimanda alla `9/103`.
 - Alcune particelle sono suddivise in lettere (`26-a`, `26-b`…) o hanno numerazione storica (`2AD`): difficilmente corrispondono 1:1 al catasto attuale.
 
+## Campi aggiunti nella mappa (`particelle.geojson`)
+
+| campo | significato |
+|---|---|
+| `corrispondenza` | quanto ci si può fidare della posizione: *esatta*, *da verificare: superficie diversa*, *approssimata: porzione di questa particella*, *approssimata: solo posizione indicativa* (vedi [cartografia.md](cartografia.md)) |
+| `particelle_atto` | le particelle dell'atto rappresentate da quel poligono (più d'una se erano porzioni della stessa) |
+| `n_particelle_atto` | quante sono |
+| `area_mappa_mq` | superficie del poligono nel catasto attuale |
+| `data`, `forma`, `tipo` | dell'atto (vuoti se la voce riunisce particelle di atti diversi) |
+
 ## Idee per i prossimi strati
 
 - Demanio civico attuale (categoria A) dai comuni o dal Commissariato.

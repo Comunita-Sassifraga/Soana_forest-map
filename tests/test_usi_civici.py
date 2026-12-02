@@ -76,9 +76,14 @@ def test_unione_catasto(tmp_path):
     feat = [
         {"type": "Feature", "properties": {"INSPIREID_LOCALID": ref},
          "geometry": {"type": "Polygon", "coordinates": quadrato}}
-        for ref in ("IT.AGE.PLA.H539_000600.92", "IT.AGE.PLA.H539_000700.26-a", "IT.AGE.PLA.H539_0006A0.STRADA")
+        for ref in ("IT.AGE.PLA.H539_000600.92", "IT.AGE.PLA.H539_000700.26-a", "IT.AGE.PLA.H539_000700.26",
+                "IT.AGE.PLA.H539_0006A0.STRADA")
     ]
     (cat / "finto.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feat}))
+    # come i *_map.gml veri: solo fogli, nessuna particella
+    fogli = [{"type": "Feature", "properties": {"INSPIREID_LOCALID": "IT.AGE.MAP.H539_000600"},
+              "geometry": {"type": "Polygon", "coordinates": quadrato}}]
+    (cat / "H539_map.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": fogli}))
     out = tmp_path / "out.geojson"
     r = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "usi_civici_catasto.py"), "--catasto", str(cat),
@@ -87,4 +92,40 @@ def test_unione_catasto(tmp_path):
     )
     assert r.returncode == 0, r.stderr
     g = json.loads(out.read_text())
-    assert sorted(f["properties"]["rif_catastale"] for f in g["features"]) == ["6/92", "7/26-a"]
+    per_rif = {f["properties"]["rif_catastale"]: f["properties"] for f in g["features"]}
+    assert sorted(per_rif) == ["6/92", "7/26", "7/26-a"]
+    # 26-b e 26-c dell'atto non esistono più: finiscono sulla particella madre 26
+    assert per_rif["7/26"]["particelle_atto"] == "0026-b, 0026-c"
+    assert per_rif["7/26"]["n_particelle_atto"] == 2
+    assert per_rif["7/26"]["corrispondenza"].startswith("approssimata")
+    assert per_rif["7/26-a"]["n_particelle_atto"] == 1
+    nt = (tmp_path / "nt.csv").read_text()
+    assert "7/26-b" not in nt and "6/92" not in nt
+
+
+def _zip_bytes(files: dict) -> bytes:
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nome, dati in files.items():
+            z.writestr(nome, dati)
+    return buf.getvalue()
+
+
+def test_estrazione_zip_annidati(tmp_path):
+    """Regione -> provincia -> comune: estrae solo i 3 comuni della valle."""
+    import catasto_scarica as cs
+    comune = lambda cc: _zip_bytes({f"{cc}_ple.gml": f"<gml {cc}/>", f"{cc}_ple.gfs": "gfs"})
+    provincia_to = _zip_bytes({
+        "H539_RONCO CANAVESE.zip": comune("H539"),
+        "A222_ALPIGNANO.zip": comune("A222"),       # altro comune: da saltare
+        "E301/particelle.gml": "<gml E301/>",        # codice solo nella cartella
+        "B510.zip": comune("B510"),
+    })
+    regione = tmp_path / "PIEMONTE.zip"
+    regione.write_bytes(_zip_bytes({"PIEMONTE/TO.zip": provincia_to, "PIEMONTE/CN.zip": _zip_bytes({"D205.zip": comune("D205")})}))
+    out = tmp_path / "catasto"
+    assert cs.main(["--zip", str(regione), "--out", str(out)]) == 0
+    nomi = sorted(p.name for p in out.iterdir())
+    assert nomi == ["B510_ple.gfs", "B510_ple.gml", "E301_particelle.gml", "H539_ple.gfs", "H539_ple.gml"]

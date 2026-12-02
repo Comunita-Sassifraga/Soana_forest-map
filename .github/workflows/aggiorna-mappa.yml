@@ -1,0 +1,62 @@
+name: Aggiorna mappa
+
+# Scarica la cartografia catastale aggiornata, la unisce alle particelle degli
+# usi civici e salva il GeoJSON nella repo. L'Agenzia delle Entrate aggiorna i
+# dati ogni sei mesi: il lavoro parte da solo a febbraio e agosto, oppure a mano
+# da Actions -> "Aggiorna mappa" -> "Run workflow".
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 3 2,8 *"   # 3 febbraio e 3 agosto, 04:23 UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aggiorna-mappa
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Scarica la cartografia catastale (PIEMONTE.zip)
+        run: python scripts/catasto_scarica.py
+
+      - name: File estratti
+        run: ls -la data/raw/catasto
+
+      - name: Unisci particelle e cartografia
+        run: python scripts/usi_civici_catasto.py
+
+      - name: Conserva i risultati come artefatto
+        uses: actions/upload-artifact@v4
+        with:
+          name: mappa-usi-civici
+          path: |
+            data/processed/usi_civici/particelle.geojson
+            data/processed/usi_civici/particelle_non_trovate.csv
+          retention-days: 30
+
+      - name: Salva nella repo (solo se qualcosa è cambiato)
+        run: |
+          git add data/processed/usi_civici/particelle.geojson data/processed/usi_civici/particelle_non_trovate.csv
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica."
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Aggiorna mappa usi civici (cartografia catastale $(date -u +%Y-%m-%d))"
+            git push
+          fi
