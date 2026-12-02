@@ -1,40 +1,45 @@
-# Scaricare la cartografia catastale
+# Cartografia catastale e mappa
 
-La cartografia catastale vettoriale dell'Agenzia delle Entrate è open data con licenza **CC-BY 4.0**: si può usare e ridistribuire citando la fonte ("Agenzia delle Entrate – Cartografia catastale").
+La cartografia catastale vettoriale dell'Agenzia delle Entrate è open data con licenza **CC-BY 4.0**: si può usare e ridistribuire citando la fonte ("Agenzia delle Entrate – Cartografia catastale"). L'Agenzia la aggiorna ogni sei mesi.
 
-I file sono pesanti e si aggiornano ogni sei mesi, quindi **non vanno messi in git**: `data/raw/catasto/` è nel `.gitignore`. Si scaricano in locale quando servono.
+## Come si genera la mappa
 
-## Strada 1 – QGIS con il servizio WFS (consigliata per 3 comuni)
-
-1. In QGIS: *Layer → Aggiungi layer → Aggiungi layer WFS/OGC API*.
-2. Nuova connessione, URL: `https://wfs.cartografia.agenziaentrate.gov.it/inspire/wfs/owfs01.php`
-3. Scegli il layer delle particelle (CadastralParcel), zooma sulla Valle Soana e spunta "Recupera solo le geometrie nell'estensione corrente".
-4. Tasto destro sul layer → *Esporta → Salva elementi come…* → GeoPackage, salvalo in `data/raw/catasto/valle_soana.gpkg`.
-
-## Strada 2 – Download massivo (tutto il Piemonte)
-
-Dal portale dell'Agenzia delle Entrate, sezione "Download massivo cartografia catastale", scarica il pacchetto della regione Piemonte (GML dentro diversi zip annidati). Estrai solo le cartelle dei tre comuni, riconoscibili dal codice catastale:
-
-| Comune | Codice catastale |
-|---|---|
-| Ingria | E301 |
-| Ronco Canavese | H539 |
-| Valprato Soana | B510 |
-
-e copia i `.gml` in `data/raw/catasto/`.
-
-## Unire
-
-```bash
-python scripts/usi_civici_catasto.py
+```
+PIEMONTE.zip (download massivo, ~1,5 GB)
+  └─ TO.zip
+       ├─ H539_RONCO CANAVESE.zip   → *_ple.gml (particelle), *_map.gml (fogli)
+       ├─ E301_INGRIA.zip
+       └─ B510_VALPRATO SOANA.zip
+            │  scripts/catasto_scarica.py
+            ▼
+data/raw/catasto/*.gml   (non in git: si riscarica)
+            │  scripts/usi_civici_catasto.py   (+ particelle.csv degli atti)
+            ▼
+data/processed/usi_civici/particelle.geojson  +  particelle_non_trovate.csv
+            │  mappa/index.html  (GitHub Pages)
+            ▼
+https://comunita-sassifraga.github.io/Soana_forest-map/
 ```
 
-Lo script cerca il campo con il riferimento catastale INSPIRE (`NATIONALCADASTRALREFERENCE` o `INSPIREID_LOCALID`, maiuscole o minuscole), nella forma `IT.AGE.PLA.H539_000600.92` → comune H539, foglio 0006, allegato 0, sviluppo 0, particella 92. Riconosce anche la forma senza prefisso e quella dei comuni divisi in sezioni. Se il tuo file ha invece colonne separate, indicale:
+Tutto questo lo fa il workflow **Aggiorna mappa** su GitHub (*Actions → Aggiorna mappa → Run workflow*), che parte anche da solo il 3 febbraio e il 3 agosto. Il workflow **Pubblica mappa** rimette online la pagina ogni volta che cambiano i dati o `mappa/`.
 
-```bash
-python scripts/usi_civici_catasto.py --col-comune COMUNE --col-foglio FOGLIO --col-particella NUMERO
-```
+## Come vengono abbinate le particelle
 
-## Cosa aspettarsi
+Il codice di ogni particella nel catasto ha la forma `IT.AGE.PLA.H539_000600.92` → comune H539, foglio 0006, allegato 0, sviluppo 0, particella 92 (campo `INSPIREID_LOCALID`). Lo script prova in ordine:
 
-Gli atti sono degli anni '30. Da allora molte particelle sono state frazionate, accorpate o rinumerate; quelle di Ingria hanno ancora la vecchia numerazione alfanumerica (`2H`, `2AD`…). È quindi normale che una buona parte finisca in `particelle_non_trovate.csv`: quelle vanno ricostruite con le visure storiche o le mappe d'impianto, e sono un ottimo lavoro da dividere tra più persone tramite issue.
+1. **Stesso comune, foglio e numero.** Poi confronta la superficie della mappa con quella dell'atto: entro ±20% l'abbinamento è *esatto*, altrimenti *da verificare* (di solito la particella è stata frazionata dopo gli anni '30).
+2. **Particella madre.** Negli atti molte particelle sono porzioni (`26-a`, `2AD`, `218C`) che oggi non esistono più come tali. Si aggancia la particella `26`, `2`, `218` dello stesso foglio e la si segna come *approssimata*; le porzioni che cadono sulla stessa madre diventano un'unica voce con l'elenco delle particelle dell'atto.
+3. Se la madre è oggi più di 4 volte più grande (o più piccola) della somma delle porzioni, il poligono intero sarebbe fuorviante: si tiene **solo un punto indicativo** al suo interno.
+
+Quello che resta va in `particelle_non_trovate.csv`, da ricostruire con le visure storiche o le mappe d'impianto.
+
+Note tecniche emerse con i dati veri:
+- i file `*_map.gml` contengono i fogli, non le particelle: vengono saltati;
+- alcuni poligoni hanno anelli non chiusi: vengono riparati in lettura (`on_invalid="fix"`), altrimenti si perderebbe l'intero comune;
+- il sistema di riferimento è EPSG:6706 (RDN2008, latitudine prima della longitudine); lo script converte in WGS84 e controlla che le coordinate cadano in Canavese.
+
+## In QGIS
+
+- Il GeoJSON si apre trascinandolo nella finestra. Per colorarlo come la mappa web usa il campo `uso` (categorizzato) e `corrispondenza` per il bordo.
+- Per vedere sotto le mappe catastali ufficiali: *Layer → Aggiungi layer WMS*, URL `https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php`, layer *Particelle* e *Codice particella*, sistema EPSG:6706 o EPSG:25832. (Nella mappa web non c'è perché il servizio non offre la proiezione usata dalle mappe web.)
+- Il servizio WFS dell'Agenzia (`https://wfs.cartografia.agenziaentrate.gov.it/inspire/wfs/owfs01.php`) accetta solo richieste per riquadro e, nelle prove del dicembre 2026, per la Valle Soana rispondeva "Richiesta non valida" o andava in timeout: per questo la repo usa il download massivo.

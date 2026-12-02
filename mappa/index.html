@@ -107,6 +107,7 @@ L.control.layers({ "Topografica": topo, "OpenStreetMap": osm }, null, { position
 L.control.scale({ imperial: false }).addTo(mappa);
 mappa.attributionControl.addAttribution("Particelle © Agenzia delle Entrate (CC-BY 4.0) · Usi civici: Regione Piemonte");
 
+const titolo = s => String(s).toLowerCase().replace(/(^|[\s'-])\p{L}/gu, m => m.toUpperCase());
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const mq = v => v == null || v === "" ? "–" : Number(v).toLocaleString("it-IT") + " m²";
 const dataIt = d => d ? d.split("-").reverse().join("/") : "–";
@@ -128,7 +129,7 @@ function stile(f) {
 
 function scheda(p) {
   const righe = [
-    ["Comune", p.comune], ["Foglio / particella", p.rif_catastale], ["Particelle nell'atto", p.particelle_atto],
+    ["Comune", titolo(p.comune)], ["Foglio / particella", p.rif_catastale], ["Particelle nell'atto", p.particelle_atto],
     ["Superficie (mappa attuale)", p.corrispondenza.startsWith("approssimata: solo") ? "" : mq(p.area_mappa_mq)],
     ["Abbinamento", p.corrispondenza],
     ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)],
@@ -159,7 +160,7 @@ function scheda(p) {
     pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7 }),
     onEachFeature: (f, l) => {
       l.bindPopup(scheda(f.properties), { maxWidth: 360 });
-      l.bindTooltip(`${f.properties.comune} ${f.properties.rif_catastale}`, { sticky: true });
+      l.bindTooltip(`${titolo(f.properties.comune)} ${f.properties.rif_catastale}`, { sticky: true });
       l.on("mouseover", () => l.setStyle({ weight: 3 })).on("mouseout", () => strato.resetStyle(l));
     },
   }).addTo(mappa);
@@ -170,7 +171,7 @@ function scheda(p) {
     el.innerHTML = valori.map(v => {
       const n = nAtto(feats.filter(f => f.properties[chiave] === v));
       const c = colore ? `<span class="colore" style="${colore(v)}"></span>` : "";
-      const t = etichetta ? etichetta(v) : v.charAt(0) + v.slice(1).toLowerCase();
+      const t = etichetta ? etichetta(v) : (chiave === "comune" ? titolo(v) : v.charAt(0) + v.slice(1).toLowerCase());
       return `<label><input type="checkbox" checked data-k="${chiave}" value="${esc(v)}">${c}${esc(t)}<span class="conta">${n}</span></label>`;
     }).join("");
     el.addEventListener("change", e => {
@@ -186,6 +187,7 @@ function scheda(p) {
     k => CORR.find(c => c[0] === k)[2]);
 
   function disegna(adatta) {
+    mappa.invalidateSize();
     const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi._uso.has(f.properties._uso) && attivi._corr.has(f.properties._corr));
     strato.clearLayers().addData({ type: "FeatureCollection", features: vis });
     document.getElementById("n-mappa").textContent = nAtto(vis).toLocaleString("it-IT");
@@ -204,8 +206,10 @@ function scheda(p) {
   }
 })();
 
+if (window.matchMedia("(max-width: 720px)").matches) document.getElementById("pannello").classList.add("chiuso");
 document.getElementById("apri").addEventListener("click", e => {
   e.preventDefault(); document.getElementById("pannello").classList.toggle("chiuso");
+  setTimeout(() => mappa.invalidateSize(), 50);
 });
 </script>
 </body>

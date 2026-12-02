@@ -3,7 +3,10 @@
 Mappa GIS aperta della **Valle Soana** (Ronco Canavese, Valprato Soana, Ingria – Città metropolitana di Torino), curata da Comunità Sassifraga.
 *Open GIS map of Valle Soana, Piedmont (Italy). Documentation is in Italian.*
 
-Il primo strato è quello degli **usi civici**: gli atti e le particelle catastali registrati dalla Regione Piemonte per i tre comuni della valle, ripuliti in tabelle aperte e collegabili alla mappa catastale.
+Il primo strato è quello degli **usi civici**: gli atti e le particelle catastali registrati dalla Regione Piemonte per i tre comuni della valle, ripuliti in tabelle aperte e collocati sulla mappa catastale attuale.
+
+🗺️ **Mappa:** https://comunita-sassifraga.github.io/Soana_forest-map/
+(oppure apri [`particelle.geojson`](data/processed/usi_civici/particelle.geojson): GitHub lo mostra già come mappa)
 
 > ⚠️ **I dati non hanno valore probatorio.** Come avverte la stessa fonte, vanno verificati con una ricerca documentale presso il Commissariato Usi Civici di Piemonte, Liguria e Valle d'Aosta. Questa repo serve a orientarsi, non a stabilire se un terreno è gravato o meno.
 
@@ -14,6 +17,16 @@ Il primo strato è quello degli **usi civici**: gli atti e le particelle catasta
 | Ronco Canavese | 1 (legittimazione, 1934) | 457 | ~41 ha |
 | Ingria | 4 (3 legittimazioni 1935–37, 1 decreto 1938) | 72 | ~114 ha |
 | Valprato Soana | 1 ("situazione da definire") | 0 | – |
+
+**In mappa: 522 particelle su 529.**
+
+| Abbinamento con il catasto attuale | Particelle |
+|---|---|
+| Esatto: stesso numero, superficie coerente (±20%) o non indicata | 298 |
+| Stesso numero ma superficie diversa: probabile frazionamento, da verificare | 100 |
+| Approssimato: era una porzione (`26-a`, `2AD`…) e si mostra la particella madre | 57 |
+| Solo posizione indicativa: la particella madre oggi è molto più grande o più piccola | 67 |
+| Non collocabili ([elenco](data/processed/usi_civici/particelle_non_trovate.csv)) | 7 |
 
 Quasi tutte le particelle hanno stato **LEGITTIMATO**: erano terre civiche occupate da privati e l'occupazione è stata regolarizzata negli anni '30 con un canone (L. 1766/1927, art. 9). Non sono quindi, di norma, l'attuale demanio civico collettivo: per quello servono altre fonti (vedi [docs/usi_civici.md](docs/usi_civici.md)).
 
@@ -27,10 +40,17 @@ data/
   processed/usi_civici/
     atti.csv                     un atto per riga
     particelle.csv               una particella per riga, con id_atto
-    particelle.geojson           (generato) particelle con geometria
+    particelle.geojson           (generato) particelle in mappa, con l'affidabilità dell'abbinamento
+    particelle_non_trovate.csv   (generato) particelle da cercare a mano
 scripts/
   usi_civici_estrai.py           .xls -> CSV
+  catasto_scarica.py             scarica la cartografia catastale dei 3 comuni
   usi_civici_catasto.py          CSV + cartografia catastale -> GeoJSON
+mappa/index.html                 la mappa web (Leaflet)
+.github/workflows/
+  verifica.yml                   test a ogni modifica
+  aggiorna-mappa.yml             scarica il catasto e rigenera il GeoJSON (febbraio, agosto o a mano)
+  pubblica-mappa.yml             pubblica la mappa su GitHub Pages
 tests/                           controlli automatici sui dati
 docs/                            glossario, fonti, come aggiornare
 ```
@@ -49,13 +69,24 @@ python scripts/usi_civici_estrai.py      # rigenera i CSV dai .xls
 pytest                                   # controlla che tutto torni
 ```
 
-Per la mappa: scarica la cartografia catastale dei tre comuni seguendo [docs/cartografia.md](docs/cartografia.md), mettila in `data/raw/catasto/` e lancia `python scripts/usi_civici_catasto.py`. Il GeoJSON risultante si apre in QGIS, in [geojson.io](https://geojson.io) o direttamente su GitHub.
+Per rigenerare la mappa **non serve il tuo computer**: su GitHub vai in *Actions → Aggiorna mappa → Run workflow*. In circa 5 minuti scarica la cartografia catastale aggiornata, rifà l'abbinamento, salva il GeoJSON e ripubblica la mappa. Parte anche da sola il 3 febbraio e il 3 agosto, quando l'Agenzia delle Entrate aggiorna i dati.
+
+In locale (scarica ~1,5 GB):
+
+```bash
+python scripts/catasto_scarica.py        # estrae i 3 comuni in data/raw/catasto/
+python scripts/usi_civici_catasto.py     # crea particelle.geojson
+python -m http.server                    # poi apri http://localhost:8000/mappa/
+```
+
+Il GeoJSON si apre anche in QGIS o in [geojson.io](https://geojson.io). Dettagli in [docs/cartografia.md](docs/cartografia.md).
 
 ## Aggiornare i dati
 
 1. Scarica di nuovo il report "Atti" per comune dal [servizio Usi Civici della Regione Piemonte](https://servizi.regione.piemonte.it/catalogo/usi-civici-regione-piemonte-0).
 2. Mettilo in `data/raw/usi_civici/` (puoi tenere i vecchi: il nome contiene la data di estrazione) e rilancia lo script.
 3. Apri una pull request: i test girano da soli e `git diff` sui CSV mostra esattamente cosa è cambiato.
+4. Dopo l'unione lancia *Aggiorna mappa* per rifare l'abbinamento con il catasto.
 
 ## Fonti e licenze
 
