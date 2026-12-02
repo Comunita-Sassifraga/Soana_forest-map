@@ -50,7 +50,7 @@
 
     <h2>In mappa</h2>
     <div class="numeri">
-      <div class="numero"><b id="n-mappa">–</b><span>particelle visibili</span></div>
+      <div class="numero"><b id="n-mappa">–</b><span>particelle degli atti</span></div>
       <div class="numero"><b id="n-ettari">–</b><span>ettari</span></div>
     </div>
     <p class="piccolo" id="n-mancanti"></p>
@@ -61,9 +61,9 @@
     <h2>Uso (qualità catastale)</h2>
     <div id="filtro-uso"></div>
 
-    <h2>Stato</h2>
-    <p class="piccolo"><span class="colore" style="display:inline-block;vertical-align:-2px;border:2px solid #333"></span> legittimato &nbsp;
-      <span class="colore" style="display:inline-block;vertical-align:-2px;border:2px dashed #c0392b"></span> affrancato</p>
+    <h2>Abbinamento con il catasto attuale</h2>
+    <div id="filtro-corr"></div>
+    <p class="piccolo">Bordo rosso tratteggiato: particella <i>affrancata</i> (canone riscattato).</p>
 
     <h2>Fonti</h2>
     <p class="piccolo">Usi civici: Regione Piemonte, servizio <i>Usi civici consultazione dati</i>.<br>
@@ -86,6 +86,12 @@ const USI = {
   "DESTINAZIONI VARIE": "#7d5ba6",
 };
 const ALTRO = "#555";
+const CORR = [
+  ["esatta",       p => p.corrispondenza.startsWith("esatta"),       "Esatto (stesso numero e superficie)",          "#333", null, 0.7],
+  ["verificare",   p => p.corrispondenza.startsWith("da verificare"), "Stesso numero, superficie diversa",            "#333", "1 4", 0.45],
+  ["approssimata", p => p.corrispondenza.startsWith("approssimata"),  "Approssimato (era una porzione della particella)", "#1f4e79", "6 4", 0.3],
+];
+const corrDi = p => (CORR.find(c => c[1](p)) || CORR[0])[0];
 const FONTI_DATI = ["dati/particelle.geojson", "../data/processed/usi_civici/particelle.geojson"];
 const FONTI_MANCANTI = ["dati/particelle_non_trovate.csv", "../data/processed/usi_civici/particelle_non_trovate.csv"];
 
@@ -113,14 +119,16 @@ async function primoDisponibile(urls, tipo) {
 
 function stile(f) {
   const p = f.properties;
-  const affrancato = p.status === "AFFRANCATO";
-  return { color: affrancato ? "#c0392b" : "#333", weight: affrancato ? 2 : 1, dashArray: affrancato ? "4 3" : null,
-           fillColor: USI[p.uso] || ALTRO, fillOpacity: 0.65 };
+  const c = CORR.find(c => c[0] === corrDi(p));
+  const affrancato = (p.status || "").includes("AFFRANCATO");
+  return { color: affrancato ? "#c0392b" : c[3], weight: affrancato ? 2.5 : 1.2, dashArray: affrancato ? "4 3" : c[4],
+           fillColor: USI[(p.uso || "").split(",")[0].trim()] || ALTRO, fillOpacity: c[5] };
 }
 
 function scheda(p) {
   const righe = [
-    ["Comune", p.comune], ["Foglio / particella", p.rif_catastale + (p.particella_originale && p.particella_originale !== p.particella ? ` (atto: ${p.particella_originale})` : "")],
+    ["Comune", p.comune], ["Foglio / particella", p.rif_catastale], ["Particelle nell'atto", p.particelle_atto],
+    ["Abbinamento", p.corrispondenza],
     ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)], ["Superficie (mappa)", mq(p.area_mappa_mq)],
     ["Stato", p.status], ["Atto", `${p.forma || ""} – ${p.tipo || ""}`], ["Data atto", dataIt(p.data)], ["Note", p.note],
   ].filter(([, v]) => v);
@@ -137,9 +145,12 @@ function scheda(p) {
   }
   const feats = dati.features;
   const comuni = [...new Set(feats.map(f => f.properties.comune))].sort();
-  const usi = Object.keys(USI).filter(u => feats.some(f => f.properties.uso === u))
-    .concat([...new Set(feats.map(f => f.properties.uso))].filter(u => !(u in USI)));
-  const attivi = { comune: new Set(comuni), uso: new Set(usi) };
+  const usoDi = p => (p.uso || "").split(",")[0].trim();
+  feats.forEach(f => { f.properties._uso = usoDi(f.properties); f.properties._corr = corrDi(f.properties); });
+  const usi = Object.keys(USI).filter(u => feats.some(f => f.properties._uso === u))
+    .concat([...new Set(feats.map(f => f.properties._uso))].filter(u => !(u in USI)));
+  const corrs = CORR.map(c => c[0]).filter(k => feats.some(f => f.properties._corr === k));
+  const attivi = { comune: new Set(comuni), _uso: new Set(usi), _corr: new Set(corrs) };
 
   const strato = L.geoJSON(null, {
     style: stile,
@@ -150,12 +161,14 @@ function scheda(p) {
     },
   }).addTo(mappa);
 
-  function filtri(contenitore, chiave, valori, colore) {
+  const nAtto = fs => fs.reduce((s, f) => s + (Number(f.properties.n_particelle_atto) || 1), 0);
+  function filtri(contenitore, chiave, valori, colore, etichetta) {
     const el = document.getElementById(contenitore);
     el.innerHTML = valori.map(v => {
-      const n = feats.filter(f => f.properties[chiave] === v).length;
-      const c = colore ? `<span class="colore" style="background:${colore(v)}"></span>` : "";
-      return `<label><input type="checkbox" checked data-k="${chiave}" value="${esc(v)}">${c}${esc(v.charAt(0) + v.slice(1).toLowerCase())}<span class="conta">${n}</span></label>`;
+      const n = nAtto(feats.filter(f => f.properties[chiave] === v));
+      const c = colore ? `<span class="colore" style="${colore(v)}"></span>` : "";
+      const t = etichetta ? etichetta(v) : v.charAt(0) + v.slice(1).toLowerCase();
+      return `<label><input type="checkbox" checked data-k="${chiave}" value="${esc(v)}">${c}${esc(t)}<span class="conta">${n}</span></label>`;
     }).join("");
     el.addEventListener("change", e => {
       const s = attivi[e.target.dataset.k];
@@ -164,12 +177,15 @@ function scheda(p) {
     });
   }
   filtri("filtro-comune", "comune", comuni);
-  filtri("filtro-uso", "uso", usi, u => USI[u] || ALTRO);
+  filtri("filtro-uso", "_uso", usi, u => `background:${USI[u] || ALTRO}`);
+  filtri("filtro-corr", "_corr", corrs, k => { const c = CORR.find(c => c[0] === k);
+    return `background:rgba(140,192,106,${c[5]});border:2px ${c[4] ? "dashed" : "solid"} ${c[3]}`; },
+    k => CORR.find(c => c[0] === k)[2]);
 
   function disegna(adatta) {
-    const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi.uso.has(f.properties.uso));
+    const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi._uso.has(f.properties._uso) && attivi._corr.has(f.properties._corr));
     strato.clearLayers().addData({ type: "FeatureCollection", features: vis });
-    document.getElementById("n-mappa").textContent = vis.length.toLocaleString("it-IT");
+    document.getElementById("n-mappa").textContent = nAtto(vis).toLocaleString("it-IT");
     const ha = vis.reduce((s, f) => s + (Number(f.properties.area_mappa_mq) || 0), 0) / 10000;
     document.getElementById("n-ettari").textContent = ha.toLocaleString("it-IT", { maximumFractionDigits: 1 });
     if (adatta && vis.length) mappa.fitBounds(strato.getBounds(), { padding: [20, 20] });
@@ -180,7 +196,7 @@ function scheda(p) {
   if (mancanti) {
     const n = mancanti.trim().split("\n").length - 1;
     if (n > 0) document.getElementById("n-mancanti").innerHTML =
-      `${n} particelle degli atti non sono state trovate nel catasto attuale (frazionate o rinumerate): ` +
+      `${n} particelle degli atti non sono collocabili sul catasto attuale: ` +
       `<a href="${FONTI_MANCANTI[0]}">elenco CSV</a>.`;
   }
 })();

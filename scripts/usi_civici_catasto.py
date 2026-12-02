@@ -139,24 +139,59 @@ def main(argv=None) -> int:
         part["_cc"] = ""
     cat = cat.dissolve(by=["_cc", "_foglio", "_particella"], as_index=False)
 
-    unite = part.merge(cat, on=["_cc", "_foglio", "_particella"], how="left", indicator=True)
-    trovate = unite[unite["_merge"] == "both"].merge(atti, on="id_atto", how="left")
-    mancanti = unite[unite["_merge"] == "left_only"]
+    colonne = [c for c in part.columns if not c.startswith("_")]
+    for c in ("superficie_mq", "superficie_parte_mq"):
+        part[c] = pd.to_numeric(part[c], errors="coerce")
 
-    colonne = [c for c in part.columns if not c.startswith("_")] + ["data", "forma", "tipo"]
-    gdf = gpd.GeoDataFrame(trovate[colonne], geometry=trovate["geometry"], crs=4326)
+    # 1) corrispondenza esatta: stesso comune, foglio e numero di particella
+    unite = part.merge(cat, on=["_cc", "_foglio", "_particella"], how="left", indicator=True)
+    esatte = unite[unite["_merge"] == "both"].copy()
+    resto = unite[unite["_merge"] == "left_only"][part.columns].copy()
+    esatte["particelle_atto"] = esatte["particella_originale"]
+    esatte["n_particelle_atto"] = 1
+
+    # 2) porzioni storiche (26-a, 2AD, 218C...): si aggancia la particella "madre" (26, 2, 218)
+    resto["_madre"] = resto["_particella"].str.extract(r"^(\d+)[-/]?[A-Z]{1,3}$", expand=False)
+    madri = resto[resto["_madre"].notna()].merge(
+        cat.rename(columns={"_particella": "_madre"}), on=["_cc", "_foglio", "_madre"], how="inner")
+    aggr = {c: (lambda s: ", ".join(dict.fromkeys(x for x in s.astype(str) if x and x != "nan"))) for c in colonne}
+    aggr.update({"superficie_mq": "sum", "superficie_parte_mq": "sum", "geometry": "first"})
+    approssimate = madri.groupby(["_cc", "_foglio", "_madre"], as_index=False).agg(
+        {**aggr, "particella_originale": lambda s: ", ".join(s)})
+    if len(approssimate):
+        approssimate["particelle_atto"] = approssimate["particella_originale"]
+        approssimate["n_particelle_atto"] = madri.groupby(["_cc", "_foglio", "_madre"]).size().values
+        approssimate["particella"] = approssimate["_madre"]
+        approssimate["rif_catastale"] = approssimate["foglio"] + "/" + approssimate["_madre"]
+    agganciate = set(zip(madri["id_atto"], madri["rif_catastale"]))
+    mancanti = resto[[(i, r) not in agganciate for i, r in zip(resto["id_atto"], resto["rif_catastale"])]]
+
+    campi = colonne + ["particelle_atto", "n_particelle_atto", "geometry"]
+    gdf = gpd.GeoDataFrame(pd.concat([esatte[campi].assign(_tipo="esatta"),
+                                      approssimate.reindex(columns=campi).assign(_tipo="madre")],
+                                     ignore_index=True), geometry="geometry", crs=4326)
     gdf["area_mappa_mq"] = gdf.to_crs(32632).area.round().astype("Int64")
 
+    # quanto ci si può fidare dell'abbinamento
+    rapporto = gdf["area_mappa_mq"].astype(float) / gdf["superficie_mq"]
+    gdf["corrispondenza"] = "da verificare: superficie diversa"
+    gdf.loc[rapporto.between(0.8, 1.25), "corrispondenza"] = "esatta"
+    gdf.loc[gdf["superficie_mq"].fillna(0) <= 0, "corrispondenza"] = "esatta: superficie non indicata nell'atto"
+    gdf.loc[gdf["_tipo"] == "madre", "corrispondenza"] = "approssimata: porzione di questa particella"
+    gdf = gdf.drop(columns="_tipo")
+
+    gdf = gdf.merge(atti, on="id_atto", how="left")  # id_atto multipli (aggregati) restano senza data
+    gdf = gdf.sort_values(["comune", "rif_catastale"]).reset_index(drop=True)
+
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    for c in ("superficie_mq", "superficie_parte_mq"):
-        gdf[c] = pd.to_numeric(gdf[c], errors="coerce")
-    gdf = gdf.sort_values(["comune", "id_atto", "rif_catastale"]).reset_index(drop=True)
     if a.out.exists():
         a.out.unlink()
     gdf.to_file(a.out, driver="GeoJSON", COORDINATE_PRECISION=6, RFC7946="YES")
-    mancanti[[c for c in part.columns if not c.startswith("_")]].to_csv(a.non_trovate, index=False)
+    mancanti[colonne].to_csv(a.non_trovate, index=False)
 
-    print(f"Trovate {len(gdf)} su {len(part)} particelle -> {a.out}")
+    n_atto = int(gdf["n_particelle_atto"].sum())
+    print(gdf["corrispondenza"].value_counts().to_string())
+    print(f"Particelle degli atti collocate in mappa: {n_atto} su {len(part)} ({len(gdf)} poligoni) -> {a.out}")
     print(f"Non trovate {len(mancanti)} -> {a.non_trovate}")
     return 0
 
