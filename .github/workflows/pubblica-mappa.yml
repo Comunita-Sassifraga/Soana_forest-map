@@ -1,0 +1,55 @@
+name: Pubblica mappa
+
+# Pubblica mappa/index.html e i dati su GitHub Pages.
+# Una volta sola: Settings -> Pages -> Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mappa/**"
+      - "data/processed/**"
+      - ".github/workflows/pubblica-mappa.yml"
+  workflow_run:
+    workflows: ["Aggiorna mappa"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  pubblica:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Prepara il sito
+        run: |
+          mkdir -p _site/dati
+          cp mappa/index.html _site/
+          cp data/processed/usi_civici/atti.csv data/processed/usi_civici/particelle.csv _site/dati/
+          for f in particelle.geojson particelle_non_trovate.csv; do
+            [ -f "data/processed/usi_civici/$f" ] && cp "data/processed/usi_civici/$f" _site/dati/ || echo "manca $f"
+          done
+          ls -la _site _site/dati
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

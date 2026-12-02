@@ -70,8 +70,13 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
         sys.exit(f"Nessun file cartografico in {cartella} (vedi docs/cartografia.md)")
     parti = []
     for f in file:
-        g = gpd.read_file(f)
-        if g.empty:
+        try:
+            g = gpd.read_file(f)
+        except Exception as e:  # metadati o file non geografici dentro lo zip
+            print(f"  salto {f.name}: {e}", file=sys.stderr)
+            continue
+        if g.empty or g.geometry is None or g.crs is None:
+            print(f"  salto {f.name}: nessuna geometria", file=sys.stderr)
             continue
         if col_foglio and col_particella:
             g["_cc"] = g[col_comune].astype(str).str.strip().str.upper() if col_comune else ""
@@ -86,7 +91,15 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
                      f"({', '.join(CAMPI_RIF)}); usa --col-foglio e --col-particella. "
                      f"Colonne disponibili: {list(g.columns)}")
         parti.append(g[["_cc", "_foglio", "_particella", "geometry"]].to_crs(4326))
-    return pd.concat(parti, ignore_index=True)
+    if not parti:
+        sys.exit(f"Nessun file cartografico leggibile in {cartella}")
+    tutto = pd.concat(parti, ignore_index=True)
+    # controllo di buon senso: le particelle devono stare in Canavese / Valle Soana
+    minx, miny, maxx, maxy = gpd.GeoSeries(tutto.geometry, crs=4326).total_bounds
+    if not (6.5 < minx and maxx < 8.5 and 45.0 < miny and maxy < 46.2):
+        sys.exit(f"Coordinate fuori zona ({minx:.3f},{miny:.3f},{maxx:.3f},{maxy:.3f}): "
+                 "ordine degli assi lat/lon sbagliato?")
+    return tutto
 
 
 def main(argv=None) -> int:
@@ -126,7 +139,12 @@ def main(argv=None) -> int:
     gdf["area_mappa_mq"] = gdf.to_crs(32632).area.round().astype("Int64")
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    gdf.to_file(a.out, driver="GeoJSON")
+    for c in ("superficie_mq", "superficie_parte_mq"):
+        gdf[c] = pd.to_numeric(gdf[c], errors="coerce")
+    gdf = gdf.sort_values(["comune", "id_atto", "rif_catastale"]).reset_index(drop=True)
+    if a.out.exists():
+        a.out.unlink()
+    gdf.to_file(a.out, driver="GeoJSON", COORDINATE_PRECISION=6, RFC7946="YES")
     mancanti[[c for c in part.columns if not c.startswith("_")]].to_csv(a.non_trovate, index=False)
 
     print(f"Trovate {len(gdf)} su {len(part)} particelle -> {a.out}")

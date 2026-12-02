@@ -88,3 +88,31 @@ def test_unione_catasto(tmp_path):
     assert r.returncode == 0, r.stderr
     g = json.loads(out.read_text())
     assert sorted(f["properties"]["rif_catastale"] for f in g["features"]) == ["6/92", "7/26-a"]
+
+
+def _zip_bytes(files: dict) -> bytes:
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nome, dati in files.items():
+            z.writestr(nome, dati)
+    return buf.getvalue()
+
+
+def test_estrazione_zip_annidati(tmp_path):
+    """Regione -> provincia -> comune: estrae solo i 3 comuni della valle."""
+    import catasto_scarica as cs
+    comune = lambda cc: _zip_bytes({f"{cc}_ple.gml": f"<gml {cc}/>", f"{cc}_ple.gfs": "gfs"})
+    provincia_to = _zip_bytes({
+        "H539_RONCO CANAVESE.zip": comune("H539"),
+        "A222_ALPIGNANO.zip": comune("A222"),       # altro comune: da saltare
+        "E301/particelle.gml": "<gml E301/>",        # codice solo nella cartella
+        "B510.zip": comune("B510"),
+    })
+    regione = tmp_path / "PIEMONTE.zip"
+    regione.write_bytes(_zip_bytes({"PIEMONTE/TO.zip": provincia_to, "PIEMONTE/CN.zip": _zip_bytes({"D205.zip": comune("D205")})}))
+    out = tmp_path / "catasto"
+    assert cs.main(["--zip", str(regione), "--out", str(out)]) == 0
+    nomi = sorted(p.name for p in out.iterdir())
+    assert nomi == ["B510_ple.gfs", "B510_ple.gml", "E301_particelle.gml", "H539_ple.gfs", "H539_ple.gml"]

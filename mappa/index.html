@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usi civici in Valle Soana – Soana forest map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root { --bg:#fbfaf7; --ink:#22302a; --muted:#5f6b65; --line:#ddd8cc; --accent:#2f6b4f; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); display:flex; }
+  #pannello { width:340px; flex:none; height:100%; overflow-y:auto; background:var(--bg); border-right:1px solid var(--line); padding:18px 18px 28px; }
+  #mappa { flex:1; height:100%; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:20px 0 8px; }
+  p { margin:6px 0; }
+  .avviso { background:#fff4e0; border:1px solid #f0d6a8; border-radius:6px; padding:8px 10px; font-size:13px; margin-top:12px; }
+  .numeri { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .numero { background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .numero b { display:block; font-size:20px; }
+  .numero span { font-size:12px; color:var(--muted); }
+  label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; }
+  .colore { width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.25); flex:none; }
+  .conta { margin-left:auto; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+  .piccolo { font-size:12px; color:var(--muted); }
+  a { color:var(--accent); }
+  table.scheda { border-collapse:collapse; font-size:13px; }
+  table.scheda td { padding:2px 8px 2px 0; vertical-align:top; }
+  table.scheda td:first-child { color:var(--muted); white-space:nowrap; }
+  #vuoto { display:none; position:absolute; z-index:1000; top:50%; left:50%; transform:translate(-50%,-50%); background:#fff; padding:16px 20px; border-radius:8px; box-shadow:0 2px 12px rgba(0,0,0,.2); max-width:380px; }
+  #apri { display:none; }
+  @media (max-width: 720px) {
+    body { flex-direction:column; }
+    #pannello { width:100%; height:auto; max-height:45%; border-right:0; border-bottom:1px solid var(--line); }
+    #pannello.chiuso .corpo { display:none; }
+    #apri { display:inline-block; float:right; font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<aside id="pannello">
+  <a href="#" id="apri">mostra/nascondi</a>
+  <h1>Usi civici in Valle Soana</h1>
+  <p class="piccolo">Ronco Canavese · Valprato Soana · Ingria</p>
+  <div class="corpo">
+    <p>Particelle catastali citate negli atti sugli usi civici registrati dalla Regione Piemonte. Clicca una particella per i dettagli.</p>
+    <div class="avviso"><b>Non ha valore probatorio.</b> Quasi tutte le particelle sono state <i>legittimate</i> negli anni '30: l'uso civico è stato liquidato con un canone. I dati vanno verificati presso il Commissariato Usi Civici.</div>
+
+    <h2>In mappa</h2>
+    <div class="numeri">
+      <div class="numero"><b id="n-mappa">–</b><span>particelle visibili</span></div>
+      <div class="numero"><b id="n-ettari">–</b><span>ettari</span></div>
+    </div>
+    <p class="piccolo" id="n-mancanti"></p>
+
+    <h2>Comune</h2>
+    <div id="filtro-comune"></div>
+
+    <h2>Uso (qualità catastale)</h2>
+    <div id="filtro-uso"></div>
+
+    <h2>Stato</h2>
+    <p class="piccolo"><span class="colore" style="display:inline-block;vertical-align:-2px;border:2px solid #333"></span> legittimato &nbsp;
+      <span class="colore" style="display:inline-block;vertical-align:-2px;border:2px dashed #c0392b"></span> affrancato</p>
+
+    <h2>Fonti</h2>
+    <p class="piccolo">Usi civici: Regione Piemonte, servizio <i>Usi civici consultazione dati</i>.<br>
+      Particelle: Agenzia delle Entrate, cartografia catastale (CC-BY 4.0).<br>
+      Sfondo: © OpenStreetMap, OpenTopoMap.</p>
+    <p class="piccolo"><a href="https://github.com/Comunita-Sassifraga/Soana_forest-map">Dati, codice e segnalazioni su GitHub</a> · Comunità Sassifraga</p>
+  </div>
+</aside>
+<main id="mappa"><div id="vuoto"></div></main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const USI = {
+  "BOSCO":              "#2e7d4f",
+  "PASCOLO":            "#c9b23c",
+  "PRATO":              "#8cc06a",
+  "SEMINATIVO":         "#b07a43",
+  "INCOLTO":            "#9a9a8c",
+  "DESTINAZIONI VARIE": "#7d5ba6",
+};
+const ALTRO = "#555";
+const FONTI_DATI = ["dati/particelle.geojson", "../data/processed/usi_civici/particelle.geojson"];
+const FONTI_MANCANTI = ["dati/particelle_non_trovate.csv", "../data/processed/usi_civici/particelle_non_trovate.csv"];
+
+const mappa = L.map("mappa", { zoomControl: true }).setView([45.51, 7.55], 12);
+const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+  maxZoom: 17, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'
+}).addTo(mappa);
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+});
+L.control.layers({ "Topografica": topo, "OpenStreetMap": osm }, null, { position: "topright" }).addTo(mappa);
+L.control.scale({ imperial: false }).addTo(mappa);
+mappa.attributionControl.addAttribution("Particelle © Agenzia delle Entrate (CC-BY 4.0) · Usi civici: Regione Piemonte");
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mq = v => v == null || v === "" ? "–" : Number(v).toLocaleString("it-IT") + " m²";
+const dataIt = d => d ? d.split("-").reverse().join("/") : "–";
+
+async function primoDisponibile(urls, tipo) {
+  for (const u of urls) {
+    try { const r = await fetch(u); if (r.ok) return tipo === "json" ? await r.json() : await r.text(); } catch (e) {}
+  }
+  return null;
+}
+
+function stile(f) {
+  const p = f.properties;
+  const affrancato = p.status === "AFFRANCATO";
+  return { color: affrancato ? "#c0392b" : "#333", weight: affrancato ? 2 : 1, dashArray: affrancato ? "4 3" : null,
+           fillColor: USI[p.uso] || ALTRO, fillOpacity: 0.65 };
+}
+
+function scheda(p) {
+  const righe = [
+    ["Comune", p.comune], ["Foglio / particella", p.rif_catastale + (p.particella_originale && p.particella_originale !== p.particella ? ` (atto: ${p.particella_originale})` : "")],
+    ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)], ["Superficie (mappa)", mq(p.area_mappa_mq)],
+    ["Stato", p.status], ["Atto", `${p.forma || ""} – ${p.tipo || ""}`], ["Data atto", dataIt(p.data)], ["Note", p.note],
+  ].filter(([, v]) => v);
+  return `<table class="scheda">${righe.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
+}
+
+(async () => {
+  const dati = await primoDisponibile(FONTI_DATI, "json");
+  if (!dati || !dati.features?.length) {
+    const box = document.getElementById("vuoto");
+    box.style.display = "block";
+    box.innerHTML = "<b>La mappa non è ancora stata generata.</b><br>Su GitHub: Actions → <i>Aggiorna mappa</i> → <i>Run workflow</i>.";
+    return;
+  }
+  const feats = dati.features;
+  const comuni = [...new Set(feats.map(f => f.properties.comune))].sort();
+  const usi = Object.keys(USI).filter(u => feats.some(f => f.properties.uso === u))
+    .concat([...new Set(feats.map(f => f.properties.uso))].filter(u => !(u in USI)));
+  const attivi = { comune: new Set(comuni), uso: new Set(usi) };
+
+  const strato = L.geoJSON(null, {
+    style: stile,
+    onEachFeature: (f, l) => {
+      l.bindPopup(scheda(f.properties), { maxWidth: 360 });
+      l.bindTooltip(`${f.properties.comune} ${f.properties.rif_catastale}`, { sticky: true });
+      l.on("mouseover", () => l.setStyle({ weight: 3 })).on("mouseout", () => strato.resetStyle(l));
+    },
+  }).addTo(mappa);
+
+  function filtri(contenitore, chiave, valori, colore) {
+    const el = document.getElementById(contenitore);
+    el.innerHTML = valori.map(v => {
+      const n = feats.filter(f => f.properties[chiave] === v).length;
+      const c = colore ? `<span class="colore" style="background:${colore(v)}"></span>` : "";
+      return `<label><input type="checkbox" checked data-k="${chiave}" value="${esc(v)}">${c}${esc(v.charAt(0) + v.slice(1).toLowerCase())}<span class="conta">${n}</span></label>`;
+    }).join("");
+    el.addEventListener("change", e => {
+      const s = attivi[e.target.dataset.k];
+      e.target.checked ? s.add(e.target.value) : s.delete(e.target.value);
+      disegna(false);
+    });
+  }
+  filtri("filtro-comune", "comune", comuni);
+  filtri("filtro-uso", "uso", usi, u => USI[u] || ALTRO);
+
+  function disegna(adatta) {
+    const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi.uso.has(f.properties.uso));
+    strato.clearLayers().addData({ type: "FeatureCollection", features: vis });
+    document.getElementById("n-mappa").textContent = vis.length.toLocaleString("it-IT");
+    const ha = vis.reduce((s, f) => s + (Number(f.properties.area_mappa_mq) || 0), 0) / 10000;
+    document.getElementById("n-ettari").textContent = ha.toLocaleString("it-IT", { maximumFractionDigits: 1 });
+    if (adatta && vis.length) mappa.fitBounds(strato.getBounds(), { padding: [20, 20] });
+  }
+  disegna(true);
+
+  const mancanti = await primoDisponibile(FONTI_MANCANTI, "text");
+  if (mancanti) {
+    const n = mancanti.trim().split("\n").length - 1;
+    if (n > 0) document.getElementById("n-mancanti").innerHTML =
+      `${n} particelle degli atti non sono state trovate nel catasto attuale (frazionate o rinumerate): ` +
+      `<a href="${FONTI_MANCANTI[0]}">elenco CSV</a>.`;
+  }
+})();
+
+document.getElementById("apri").addEventListener("click", e => {
+  e.preventDefault(); document.getElementById("pannello").classList.toggle("chiuso");
+});
+</script>
+</body>
+</html>
