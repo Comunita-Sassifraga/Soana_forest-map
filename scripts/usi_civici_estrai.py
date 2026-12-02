@@ -5,9 +5,13 @@
   data/processed/usi_civici/atti.csv        un atto amministrativo per riga
   data/processed/usi_civici/particelle.csv  una particella catastale per riga, legata al suo atto
 
+La località di ogni particella resta com'è scritta nell'atto (colonna `localita`);
+accanto si aggiungono `toponimo` e `toponimo_prefisso`, presi dalla tabella curata
+data/toponimi.csv tramite (comune, localita_originale).
+
 Uso:
     python scripts/usi_civici_estrai.py
-    python scripts/usi_civici_estrai.py --raw DIR --out DIR
+    python scripts/usi_civici_estrai.py --raw DIR --out DIR --toponimi FILE
 
 Il report ha questa forma: una riga "Atto" (data, comune, forma, tipo) seguita
 dalle righe delle particelle che quell'atto riguarda; la prima di queste ha
@@ -37,7 +41,7 @@ CAMPI_ATTI = [
 ]
 CAMPI_PARTICELLE = [
     "id_atto", "comune", "foglio", "particella", "particella_originale", "rif_catastale", "tipo_mappa",
-    "superficie_mq", "parte", "superficie_parte_mq", "localita", "uso",
+    "superficie_mq", "parte", "superficie_parte_mq", "localita", "toponimo", "toponimo_prefisso", "uso",
     "uso_originale", "status", "note",
 ]
 
@@ -142,10 +146,41 @@ def leggi_report(percorso: Path):
     return atti, particelle
 
 
+def leggi_toponimi(percorso: Path) -> dict[tuple[str, str], dict]:
+    """(comune, localita_originale) -> riga di data/toponimi.csv."""
+    if not percorso.exists():
+        sys.exit(f"Tabella dei toponimi non trovata: {percorso}")
+    with open(percorso, encoding="utf-8", newline="") as fh:
+        righe = list(csv.DictReader(fh))
+    tabella: dict[tuple[str, str], dict] = {}
+    for r in righe:
+        chiave = (r["comune"], r["localita_originale"])
+        if chiave in tabella:
+            sys.exit(f"{percorso.name}: riga ripetuta per {chiave}")
+        tabella[chiave] = r
+    return tabella
+
+
+def aggiungi_toponimi(particelle: list[dict], tabella: dict, percorso: Path) -> None:
+    """Aggiunge toponimo e toponimo_prefisso; si ferma se manca qualche località."""
+    mancanti = sorted({(p["comune"], p["localita"]) for p in particelle
+                       if p["localita"] and (p["comune"], p["localita"]) not in tabella})
+    if mancanti:
+        elenco = "\n".join(f"  {c},{loc}" for c, loc in mancanti)
+        sys.exit(f"Località non presenti in {percorso}: aggiungile (comune,localita_originale,"
+                 f"toponimo,toponimo_prefisso,note) e rilancia lo script.\n{elenco}")
+    for p in particelle:
+        r = tabella.get((p["comune"], p["localita"]), {}) if p["localita"] else {}
+        p["toponimo"] = r.get("toponimo", "")
+        p["toponimo_prefisso"] = r.get("toponimo_prefisso", "")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--raw", type=Path, default=ROOT / "data" / "raw" / "usi_civici")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "processed" / "usi_civici")
+    ap.add_argument("--toponimi", type=Path, default=ROOT / "data" / "toponimi.csv",
+                    help="tabella curata delle località (default: data/toponimi.csv)")
     a = ap.parse_args(argv)
 
     file_xls = sorted(a.raw.glob("*.xls"))
@@ -157,6 +192,8 @@ def main(argv=None) -> int:
         atti, particelle = leggi_report(f)
         tutti_atti += atti
         tutte_particelle += particelle
+
+    aggiungi_toponimi(tutte_particelle, leggi_toponimi(a.toponimi), a.toponimi)
 
     # id stabili: COMUNE-AAAAMMGG-n (n distingue atti dello stesso comune e giorno)
     tutti_atti.sort(key=lambda x: (x["comune"], x["data"], x["forma"], x["tipo"]))

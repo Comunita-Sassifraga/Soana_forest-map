@@ -28,10 +28,27 @@ Ogni file avverte che **i dati non sono probatori** e vanno verificati presso il
 | `particella_originale` | come scritta nel report, per controllo |
 | `rif_catastale` | `foglio/particella`, comodo per cercare |
 | `superficie_mq` | superficie registrata (si presume in m²) |
-| `localita` | toponimo, così come scritto (anche con varianti: Cavagnola/Cavagnole…) |
+| `localita` | località così come scritta nell'atto (con prefissi e varianti: `Reg.Molino`, `CAVAGNOLE`…) |
+| `toponimo` | nome normalizzato da [`data/toponimi.csv`](../data/toponimi.csv); vuoto se la località è vuota o non è un toponimo |
+| `toponimo_prefisso` | prefisso tolto dal nome, es. `Regione` per `Reg.` |
 | `uso` | qualità colturale: PRATO, BOSCO, PASCOLO, SEMINATIVO, INCOLTO, DESTINAZIONI VARIE |
 | `uso_originale` | valore grezzo (`.N. PRATO`) |
 | `status` | LEGITTIMATO, AFFRANCATO |
+
+## Toponimi
+
+`data/toponimi.csv` è una tabella curata a mano (versionata) che collega ogni località scritta negli atti (`comune`, `localita_originale`) a un nome normalizzato: `toponimo`, `toponimo_prefisso`, `note`. Lo script la usa per riempire le colonne `toponimo` e `toponimo_prefisso` di `particelle.csv`; la colonna `localita` resta il dato originale.
+
+Regole seguite:
+
+- il prefisso `Reg.` va in `toponimo_prefisso` (`Regione`) e il nome resta senza;
+- maiuscole/minuscole all'italiana (`PONTE INGRIA` → `Ponte Ingria`);
+- si uniscono solo varianti grafiche evidenti (`Chiapetto` → `Chiappetto`, `SOTTO FORNASE` → `Sotto Fornace`), con una nota;
+- i casi dubbi restano separati con la nota "variante incerta di …" (Cavagnola/Cavagnole/Cavagnale, Forzo al/del Molino, Riva-Piampra/Rivo Piampra, Tressi/Tressia, Treina/Trina);
+- i valori che non sono toponimi hanno `toponimo` vuoto e una nota: i rimandi `(vedi f.0009-n.0103)` e il segno di ripetizione `"` usato a Ingria (rimanda a una riga precedente del report, non risolvibile con certezza);
+- le celle vuote non compaiono nella tabella.
+
+Se un nuovo report contiene una località non ancora presente, lo script si ferma e chiede di aggiungerla a `data/toponimi.csv`.
 
 ## Come leggere lo status
 
@@ -60,5 +77,5 @@ Quindi questo primo strato mostra soprattutto **dove l'uso civico è stato liqui
 ## Idee per i prossimi strati
 
 - Demanio civico attuale (categoria A) dai comuni o dal Commissariato.
-- Toponimi normalizzati (tabella `localita` → nome standard + punto su mappa).
+- Punto su mappa per i toponimi normalizzati (`data/toponimi.csv`).
 - Confronto con le aree del Parco Nazionale Gran Paradiso e con i piani forestali.

@@ -129,3 +129,57 @@ def test_estrazione_zip_annidati(tmp_path):
     assert cs.main(["--zip", str(regione), "--out", str(out)]) == 0
     nomi = sorted(p.name for p in out.iterdir())
     assert nomi == ["B510_ple.gfs", "B510_ple.gml", "E301_particelle.gml", "H539_ple.gfs", "H539_ple.gml"]
+
+
+def leggi_toponimi():
+    with open(ROOT / "data" / "toponimi.csv", encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_toponimi_coprono_tutte_le_localita():
+    """Ogni località non vuota di particelle.csv deve avere una riga in data/toponimi.csv."""
+    chiavi = {(t["comune"], t["localita_originale"]) for t in leggi_toponimi()}
+    mancanti = {(p["comune"], p["localita"]) for p in leggi("particelle.csv") if p["localita"]} - chiavi
+    assert not mancanti, f"aggiungi a data/toponimi.csv: {sorted(mancanti)}"
+
+
+def test_toponimi_tabella_pulita():
+    top = leggi_toponimi()
+    assert list(top[0]) == ["comune", "localita_originale", "toponimo", "toponimo_prefisso", "note"]
+    chiavi = [(t["comune"], t["localita_originale"]) for t in top]
+    assert len(chiavi) == len(set(chiavi)), "righe ripetute in toponimi.csv"
+    assert all(t["localita_originale"] for t in top), "le celle vuote non vanno in toponimi.csv"
+    assert not [t["toponimo"] for t in top if t["toponimo"].lower().startswith("reg")], "prefisso Reg. rimasto"
+    assert not [t["toponimo"] for t in top if t["toponimo"].isupper()], "toponimo tutto maiuscolo"
+    # i valori che non sono toponimi (rimandi, "idem") restano senza toponimo ma con una nota
+    assert all(t["note"] for t in top if not t["toponimo"])
+
+
+def test_toponimi_in_particelle():
+    top = {(t["comune"], t["localita_originale"]): t for t in leggi_toponimi()}
+    for p in leggi("particelle.csv"):
+        t = top.get((p["comune"], p["localita"]), {})
+        assert p["toponimo"] == t.get("toponimo", ""), p["rif_catastale"]
+        assert p["toponimo_prefisso"] == t.get("toponimo_prefisso", ""), p["rif_catastale"]
+        assert not p["toponimo"].startswith("Reg")
+
+
+def test_localita_invariata_rispetto_ai_report():
+    """La colonna localita resta il dato grezzo dei .xls: la normalizzazione sta solo in toponimo."""
+    grezze = []
+    for f in sorted((ROOT / "data" / "raw" / "usi_civici").glob("*.xls")):
+        grezze += [(p["comune"], p["rif_catastale"], p["localita"]) for p in ea.leggi_report(f)[1]]
+    csv_ = [(p["comune"], p["rif_catastale"], p["localita"]) for p in leggi("particelle.csv")]
+    assert sorted(csv_) == sorted(grezze)
+
+
+def test_localita_mancante_fa_fallire(tmp_path):
+    ridotta = tmp_path / "toponimi.csv"
+    righe = [t for t in leggi_toponimi() if t["localita_originale"] != "Reg.Molino"]
+    with open(ridotta, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(righe[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(righe)
+    with pytest.raises(SystemExit) as e:
+        ea.main(["--out", str(tmp_path / "out"), "--toponimi", str(ridotta)])
+    assert "Reg.Molino" in str(e.value) and "aggiungi" in str(e.value)
