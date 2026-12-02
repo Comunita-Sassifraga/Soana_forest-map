@@ -14,7 +14,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt ruff
+      - name: Controllo stile del codice (ruff)
+        run: ruff check --output-format=github scripts tests
       - name: Rigenera i CSV e controlla che siano già committati
         run: |
           python scripts/usi_civici_estrai.py
