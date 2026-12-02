@@ -1,0 +1,17 @@
+# Aggiornamenti automatici delle dipendenze: Dependabot apre una pull request
+# quando esce una nuova versione; i test di "Verifica dati" girano da soli.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "Actions"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "Dipendenze Python"

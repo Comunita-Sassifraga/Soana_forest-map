@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "Se usi questa repo, citala così. I dati restano dei rispettivi enti: cita anche Regione Piemonte e Agenzia delle Entrate."
+title: "Soana forest map"
+type: software
+authors:
+  - name: "Comunità Sassifraga"
+abstract: >-
+  Mappa GIS aperta della Valle Soana (Ronco Canavese, Valprato Soana, Ingria),
+  a partire dagli usi civici registrati dalla Regione Piemonte collocati sulla
+  cartografia catastale dell'Agenzia delle Entrate.
+license: MIT
+repository-code: "https://github.com/Comunita-Sassifraga/Soana_forest-map"
+url: "https://comunita-sassifraga.github.io/Soana_forest-map/"
+keywords:
+  - usi civici
+  - Valle Soana
+  - GIS
+  - catasto
+  - Piemonte

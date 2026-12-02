@@ -2,6 +2,8 @@ name: Pubblica mappa
 
 # Pubblica mappa/index.html e i dati su GitHub Pages.
 # Una volta sola: Settings -> Pages -> Source: "GitHub Actions".
+# Finché Pages non è attivo il workflow non fallisce: il primo job lo
+# controlla, salta la pubblicazione e lascia un avviso con le istruzioni.
 
 on:
   push:
@@ -16,19 +18,53 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  pubblica:
+  controlla-pages:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      attivo: ${{ steps.pages.outputs.attivo }}
+    steps:
+      - name: GitHub Pages è attivo con sorgente "GitHub Actions"?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISTRUZIONI: "Settings -> Pages -> Build and deployment -> Source: GitHub Actions, poi rilancia questo workflow (Actions -> Pubblica mappa -> Run workflow)."
+        run: |
+          set +e
+          risposta=$(gh api "repos/${{ github.repository }}/pages" --jq '.build_type' 2>&1)
+          esito=$?
+          set -e
+          if [ $esito -eq 0 ] && [ "$risposta" = "workflow" ]; then
+            echo "GitHub Pages è attivo (sorgente: GitHub Actions)."
+            echo "attivo=true" >> "$GITHUB_OUTPUT"
+          elif [ $esito -eq 0 ]; then
+            echo "::warning title=GitHub Pages non usa GitHub Actions::Pages è attivo ma con sorgente '$risposta': la mappa non viene pubblicata. $ISTRUZIONI"
+            echo "attivo=false" >> "$GITHUB_OUTPUT"
+          elif echo "$risposta" | grep -q "HTTP 404"; then
+            echo "::warning title=GitHub Pages non è attivo::La mappa non viene pubblicata finché il proprietario della repo non attiva Pages: $ISTRUZIONI"
+            echo "attivo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Impossibile controllare lo stato di GitHub Pages: $risposta"
+            exit 1
+          fi
+
+  pubblica:
+    needs: controlla-pages
+    if: needs.controlla-pages.outputs.attivo == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

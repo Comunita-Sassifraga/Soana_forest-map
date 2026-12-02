@@ -1,0 +1,12 @@
+# Controllo stile del codice Python: `ruff check scripts tests`
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I"]
+
+[lint.per-file-ignores]
+# File da non toccare in questo giro (manutenzione parallela): eccezioni mirate,
+# da togliere quando si sistemano le righe segnalate.
+"scripts/usi_civici_catasto.py" = ["E501"]
+"tests/test_usi_civici.py" = ["E501", "E731"]
