@@ -47,6 +47,21 @@ def test_valori_ammessi():
     assert all(p["superficie_mq"] == "" or float(p["superficie_mq"]) >= 0 for p in part)
 
 
+@pytest.mark.parametrize("rif,atteso", [
+    ("H539_000600.92", ("H539", "6", "92")),
+    ("IT.AGE.PLA.H539_000600.92", ("H539", "6", "92")),
+    ("IT.AGE.PLA.M011_000200.2", ("M011", "2", "2")),
+    ("IT.AGE.PLA.G273_0033A0.673", ("G273", "33", "673")),
+    ("IT.AGE.PLA.B354A0018V0.2261", ("B354", "18", "2261")),
+    ("IT.AGE.PLA.E301_000300.02AD", ("E301", "3", "2AD")),
+    ("IT.AGE.MAP.H539_000600", None),
+])
+def test_riferimento_catastale(rif, atteso):
+    pytest.importorskip("pandas")
+    import usi_civici_catasto as uc
+    assert uc.scomponi(rif) == atteso
+
+
 @pytest.mark.parametrize("grezzo,atteso", [("0092", "92"), ("0026-a", "26-a"), ("002H", "2H"), ("0", "0")])
 def test_particella_pulita(grezzo, atteso):
     assert ea.particella_pulita(grezzo) == atteso
@@ -59,9 +74,9 @@ def test_unione_catasto(tmp_path):
     cat.mkdir()
     quadrato = [[[7.5, 45.5], [7.5001, 45.5], [7.5001, 45.5001], [7.5, 45.5001], [7.5, 45.5]]]
     feat = [
-        {"type": "Feature", "properties": {"nationalCadastralReference": ref},
+        {"type": "Feature", "properties": {"INSPIREID_LOCALID": ref},
          "geometry": {"type": "Polygon", "coordinates": quadrato}}
-        for ref in ("H539_000600.92", "H539_000700.26-a")
+        for ref in ("IT.AGE.PLA.H539_000600.92", "IT.AGE.PLA.H539_000700.26-a", "IT.AGE.PLA.H539_0006A0.STRADA")
     ]
     (cat / "finto.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feat}))
     out = tmp_path / "out.geojson"

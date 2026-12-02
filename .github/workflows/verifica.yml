@@ -1,0 +1,22 @@
+name: Verifica dati
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Rigenera i CSV e controlla che siano già committati
+        run: |
+          python scripts/usi_civici_estrai.py
+          git diff --exit-code data/processed || (echo "::error::I CSV non sono aggiornati: lancia python scripts/usi_civici_estrai.py e fai commit"; exit 1)
+      - run: pytest -q
