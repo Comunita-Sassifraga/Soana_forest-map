@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Aggancia le particelle di data/processed/usi_civici/particelle.csv alla cartografia
+catastale vettoriale dell'Agenzia delle Entrate e produce una mappa GeoJSON.
+
+Prima scarica la cartografia dei comuni che ti interessano (vedi
+docs/cartografia.md) e mettila in data/raw/catasto/ (esclusa da git) (GML, GeoJSON o GPKG;
+anche più file). Poi:
+
+    python scripts/usi_civici_catasto.py
+
+Esce:
+  data/processed/usi_civici/particelle.geojson          particelle trovate, con i dati dell'atto
+  data/processed/usi_civici/particelle_non_trovate.csv particelle da cercare a mano
+
+Come riconosce foglio e particella nella cartografia:
+  * se c'è il campo INSPIRE `nationalCadastralReference`
+    (es. H539_000600.92 = comune H539, foglio 6, particella 92) lo usa;
+  * altrimenti indica tu le colonne con --col-comune, --col-foglio, --col-particella.
+
+Molte particelle sono degli anni '30: nel frattempo possono essere state
+frazionate o rinumerate, quindi è normale che una parte resti "non trovata".
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+RIF_NAZ = re.compile(r"^(?P<cc>[A-Z]\d{3})[A-Z]?_(?P<foglio>\d{4})[0-9A-Z]{2}\.(?P<particella>.+)$")
+
+
+def norm_particella(s) -> str:
+    s = str(s).strip().upper()
+    return re.sub(r"^0+(?=[0-9A-Z])", "", s)
+
+
+def norm_foglio(s) -> str:
+    s = str(s).strip()
+    return str(int(s)) if s.isdigit() else s.upper()
+
+
+def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
+    import geopandas as gpd
+
+    file = [f for f in sorted(cartella.rglob("*")) if f.suffix.lower() in (".gml", ".geojson", ".json", ".gpkg", ".shp")]
+    if not file:
+        sys.exit(f"Nessun file cartografico in {cartella} (vedi docs/cartografia.md)")
+    parti = []
+    for f in file:
+        g = gpd.read_file(f)
+        if g.empty:
+            continue
+        if col_foglio and col_particella:
+            g["_cc"] = g[col_comune].astype(str).str.strip().str.upper() if col_comune else ""
+            g["_foglio"] = g[col_foglio].map(norm_foglio)
+            g["_particella"] = g[col_particella].map(norm_particella)
+        elif "nationalCadastralReference" in g.columns:
+            m = g["nationalCadastralReference"].astype(str).str.extract(RIF_NAZ)
+            g["_cc"] = m["cc"]
+            g["_foglio"] = m["foglio"].map(norm_foglio, na_action="ignore")
+            g["_particella"] = m["particella"].map(norm_particella, na_action="ignore")
+        else:
+            sys.exit(f"{f.name}: non trovo 'nationalCadastralReference'; usa --col-foglio e --col-particella. "
+                     f"Colonne disponibili: {list(g.columns)}")
+        parti.append(g[["_cc", "_foglio", "_particella", "geometry"]].to_crs(4326))
+    return pd.concat(parti, ignore_index=True)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--catasto", type=Path, default=ROOT / "data" / "raw" / "catasto")
+    ap.add_argument("--particelle", type=Path, default=ROOT / "data" / "processed" / "usi_civici" / "particelle.csv")
+    ap.add_argument("--atti", type=Path, default=ROOT / "data" / "processed" / "usi_civici" / "atti.csv")
+    ap.add_argument("--comuni", type=Path, default=ROOT / "data" / "comuni.csv")
+    ap.add_argument("--out", type=Path, default=ROOT / "data" / "processed" / "usi_civici" / "particelle.geojson")
+    ap.add_argument("--non-trovate", type=Path, default=ROOT / "data" / "processed" / "usi_civici" / "particelle_non_trovate.csv")
+    ap.add_argument("--col-comune", help="colonna con il codice catastale del comune (es. H539)")
+    ap.add_argument("--col-foglio")
+    ap.add_argument("--col-particella")
+    a = ap.parse_args(argv)
+
+    import geopandas as gpd
+
+    part = pd.read_csv(a.particelle, dtype=str).fillna("")
+    atti = pd.read_csv(a.atti, dtype=str).fillna("")[["id_atto", "data", "forma", "tipo"]]
+    comuni = pd.read_csv(a.comuni, dtype=str)
+    part = part.merge(comuni[["comune", "codice_catastale"]], on="comune", how="left")
+    part["_cc"] = part["codice_catastale"].fillna("")
+    part["_foglio"] = part["foglio"].map(norm_foglio)
+    part["_particella"] = part["particella"].map(norm_particella)
+
+    cat = leggi_catasto(a.catasto, a.col_comune, a.col_foglio, a.col_particella)
+    if (cat["_cc"] == "").all():  # file senza codice comune: unisci solo per foglio/particella
+        part["_cc"] = ""
+    cat = cat.dissolve(by=["_cc", "_foglio", "_particella"], as_index=False)
+
+    unite = part.merge(cat, on=["_cc", "_foglio", "_particella"], how="left", indicator=True)
+    trovate = unite[unite["_merge"] == "both"].merge(atti, on="id_atto", how="left")
+    mancanti = unite[unite["_merge"] == "left_only"]
+
+    colonne = [c for c in part.columns if not c.startswith("_")] + ["data", "forma", "tipo"]
+    gdf = gpd.GeoDataFrame(trovate[colonne], geometry=trovate["geometry"], crs=4326)
+    gdf["area_mappa_mq"] = gdf.to_crs(32632).area.round().astype("Int64")
+
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    gdf.to_file(a.out, driver="GeoJSON")
+    mancanti[[c for c in part.columns if not c.startswith("_")]].to_csv(a.non_trovate, index=False)
+
+    print(f"Trovate {len(gdf)} su {len(part)} particelle -> {a.out}")
+    print(f"Non trovate {len(mancanti)} -> {a.non_trovate}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
