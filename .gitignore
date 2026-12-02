@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Soana forest map ---
+# cartografia catastale scaricata: pesante, si riscarica (vedi docs/cartografia.md)
+data/raw/catasto/*
+!data/raw/catasto/.gitkeep
+# file temporanei di QGIS / Excel / LibreOffice
+*.qgs~
+*.qgz~
+~$*
+.~lock.*
+.DS_Store

@@ -29,7 +29,7 @@ e copia i `.gml` in `data/raw/catasto/`.
 python scripts/usi_civici_catasto.py
 ```
 
-Lo script cerca il campo INSPIRE `nationalCadastralReference` (forma attesa: `H539_000600.92` → comune H539, foglio 6, particella 92). **Al primo download controlla in QGIS che il campo abbia davvero questa forma**; se il file ha invece colonne separate, indicale:
+Lo script cerca il campo con il riferimento catastale INSPIRE (`NATIONALCADASTRALREFERENCE` o `INSPIREID_LOCALID`, maiuscole o minuscole), nella forma `IT.AGE.PLA.H539_000600.92` → comune H539, foglio 0006, allegato 0, sviluppo 0, particella 92. Riconosce anche la forma senza prefisso e quella dei comuni divisi in sezioni. Se il tuo file ha invece colonne separate, indicale:
 
 ```bash
 python scripts/usi_civici_catasto.py --col-comune COMUNE --col-foglio FOGLIO --col-particella NUMERO

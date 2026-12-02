@@ -13,8 +13,8 @@ Esce:
   data/processed/usi_civici/particelle_non_trovate.csv particelle da cercare a mano
 
 Come riconosce foglio e particella nella cartografia:
-  * se c'è il campo INSPIRE `nationalCadastralReference`
-    (es. H539_000600.92 = comune H539, foglio 6, particella 92) lo usa;
+  * se c'è il campo INSPIRE NATIONALCADASTRALREFERENCE o INSPIREID_LOCALID
+    (es. IT.AGE.PLA.H539_000600.92 = comune H539, foglio 6, particella 92) lo usa;
   * altrimenti indica tu le colonne con --col-comune, --col-foglio, --col-particella.
 
 Molte particelle sono degli anni '30: nel frattempo possono essere state
@@ -30,7 +30,26 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-RIF_NAZ = re.compile(r"^(?P<cc>[A-Z]\d{3})[A-Z]?_(?P<foglio>\d{4})[0-9A-Z]{2}\.(?P<particella>.+)$")
+# Esempi reali: H539_000600.92 · IT.AGE.PLA.H539_000600.92 · IT.AGE.PLA.G273_0033A0.673 (allegato A)
+#               IT.AGE.PLA.B354A0018V0.2261 (comune con sezione A: niente "_")
+RIF_NAZ = re.compile(
+    r"^(?:IT\.AGE\.PLA\.)?(?P<cc>[A-Z]\d{3})(?:_|[A-Z])(?P<foglio>\d{4})[0-9A-Z]{2}\.(?P<particella>.+)$"
+)
+CAMPI_RIF = ("nationalcadastralreference", "inspireid_localid", "localid", "gml_id")
+
+
+def campo_rif(colonne):
+    """Primo campo che contiene il riferimento catastale, ignorando maiuscole/minuscole."""
+    per_nome = {c.lower(): c for c in colonne}
+    return next((per_nome[n] for n in CAMPI_RIF if n in per_nome), None)
+
+
+def scomponi(rif):
+    """'IT.AGE.PLA.H539_000600.92' -> ('H539', '6', '92'); None se non riconosciuto."""
+    m = RIF_NAZ.match(str(rif).strip())
+    if not m:
+        return None
+    return m["cc"], norm_foglio(m["foglio"]), norm_particella(m["particella"])
 
 
 def norm_particella(s) -> str:
@@ -58,13 +77,13 @@ def leggi_catasto(cartella: Path, col_comune, col_foglio, col_particella):
             g["_cc"] = g[col_comune].astype(str).str.strip().str.upper() if col_comune else ""
             g["_foglio"] = g[col_foglio].map(norm_foglio)
             g["_particella"] = g[col_particella].map(norm_particella)
-        elif "nationalCadastralReference" in g.columns:
-            m = g["nationalCadastralReference"].astype(str).str.extract(RIF_NAZ)
-            g["_cc"] = m["cc"]
-            g["_foglio"] = m["foglio"].map(norm_foglio, na_action="ignore")
-            g["_particella"] = m["particella"].map(norm_particella, na_action="ignore")
+        elif campo := campo_rif(g.columns):
+            parti_rif = g[campo].map(scomponi)
+            g = g[parti_rif.notna()].copy()  # scarta strade, acque e codici non riconosciuti
+            g[["_cc", "_foglio", "_particella"]] = pd.DataFrame(parti_rif.dropna().tolist(), index=g.index)
         else:
-            sys.exit(f"{f.name}: non trovo 'nationalCadastralReference'; usa --col-foglio e --col-particella. "
+            sys.exit(f"{f.name}: non trovo un campo con il riferimento catastale "
+                     f"({', '.join(CAMPI_RIF)}); usa --col-foglio e --col-particella. "
                      f"Colonne disponibili: {list(g.columns)}")
         parti.append(g[["_cc", "_foglio", "_particella", "geometry"]].to_crs(4326))
     return pd.concat(parti, ignore_index=True)
