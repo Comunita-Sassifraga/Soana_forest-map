@@ -66,5 +66,8 @@ jobs:
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "Soana forest map $TAG" --notes-file note.md --verify-tag
+          elif [ -z "$(gh release view "$TAG" --json body --jq '.body | gsub("\\s"; "")')" ]; then
+            # release creata dal sito con la descrizione vuota: la riempiamo dal CHANGELOG
+            gh release edit "$TAG" --notes-file note.md
           fi
           gh release upload "$TAG" allegati/* --clobber
