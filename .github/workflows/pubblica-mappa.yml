@@ -11,6 +11,7 @@ on:
     paths:
       - "mappa/**"
       - "data/processed/**"
+      - "data/proprieta.csv"
       - ".github/workflows/pubblica-mappa.yml"
   workflow_run:
     workflows: ["Aggiorna mappa"]
@@ -77,7 +78,7 @@ jobs:
         run: |
           mkdir -p _site/dati
           cp mappa/index.html _site/
-          cp data/processed/usi_civici/atti.csv data/processed/usi_civici/particelle.csv _site/dati/
+          cp data/processed/usi_civici/atti.csv data/processed/usi_civici/particelle.csv data/proprieta.csv _site/dati/
           for f in particelle.geojson particelle_non_trovate.csv; do
             [ -f "data/processed/usi_civici/$f" ] && cp "data/processed/usi_civici/$f" _site/dati/ || echo "manca $f"
           done

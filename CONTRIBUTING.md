@@ -24,6 +24,10 @@ Indica sempre comune, foglio/particella (o `id_atto`) e, se ce l'hai, la fonte (
    Il GeoJSON si rigenera con *Actions → Aggiorna mappa → Run workflow* (vedi [docs/cartografia.md](docs/cartografia.md)).
 4. Se un dato della fonte è sbagliato, la correzione va nello script (con un commento che citi il documento), così resta tracciata e si ripete a ogni aggiornamento.
 
+## Dati personali
+
+La repo è pubblica: **non inserire mai nomi, codici fiscali, indirizzi o altri dati di persone private**, né nei dati né nelle issue. Per la proprietà delle particelle si indica solo la categoria (vedi [docs/proprieta.md](docs/proprieta.md)); visure e documenti con nominativi restano fuori dalla repo.
+
 ## Aggiungere un nuovo strato
 
 Prima apri una issue con il modello *Proposta di nuovo strato*, per verificare fonte e licenza. Poi segui la stessa struttura degli usi civici:

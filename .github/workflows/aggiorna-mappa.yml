@@ -43,6 +43,9 @@ jobs:
       - name: Aggiorna la lista delle particelle da verificare (conserva gli esiti già compilati)
         run: python scripts/lista_verifica.py
 
+      - name: Aggiunge alla tabella delle proprietà le particelle nuove (conserva il compilato)
+        run: python scripts/proprieta_modello.py
+
       - name: Conserva i risultati come artefatto
         uses: actions/upload-artifact@v7
         with:
@@ -56,7 +59,7 @@ jobs:
       - name: Salva nella repo (solo se qualcosa è cambiato)
         run: |
           git add data/processed/usi_civici/particelle.geojson data/processed/usi_civici/particelle_non_trovate.csv \
-                  data/processed/usi_civici/da_verificare.csv
+                  data/processed/usi_civici/da_verificare.csv data/proprieta.csv
           if git diff --cached --quiet; then
             echo "Nessuna modifica."
           else

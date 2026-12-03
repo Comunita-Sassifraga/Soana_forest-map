@@ -8,6 +8,8 @@ labels: dati
 **Riferimento (foglio/particella):**
 **id_atto:**
 
+**Tipo di proprietà oggi** (solo la categoria: comune / ente pubblico / privato / misto — **mai nomi di privati**)
+
 **Cosa hai trovato**
 (es. frazionata nel 1975 in 92 e 340; documento al Commissariato; visura storica…)
 
