@@ -10,7 +10,7 @@ abstract: >-
   cartografia catastale dell'Agenzia delle Entrate.
 license: MIT
 version: "0.1.0"
-date-released: "2026-12-02"
+date-released: "2026-12-03"
 repository-code: "https://github.com/Comunita-Sassifraga/Soana_forest-map"
 url: "https://comunita-sassifraga.github.io/Soana_forest-map/"
 keywords:
