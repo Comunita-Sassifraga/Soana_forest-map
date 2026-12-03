@@ -142,7 +142,9 @@ function scheda(p) {
     ["Comune", titolo(p.comune)], ["Foglio / particella", p.rif_catastale], ["Particelle nell'atto", p.particelle_atto],
     ["Superficie (mappa attuale)", p.corrispondenza.startsWith("approssimata: solo") ? "" : mq(p.area_mappa_mq)],
     ["Abbinamento", p.corrispondenza],
-    ["Località", p.localita], ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)],
+    ["Località", p.toponimo ? (p.toponimo + (p.localita && p.localita !== p.toponimo ? ` (nell'atto: ${p.localita})` : ""))
+                 : (p.localita || "").trim() === '"' ? "non indicata (nell'atto: \" = idem)" : p.localita],
+    ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)],
     ["Stato", p.status], ["Atto", `${p.forma || ""} – ${p.tipo || ""}`], ["Data atto", dataIt(p.data)], ["Note", p.note],
   ].filter(([, v]) => v);
   return `<table class="scheda">${righe.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
@@ -170,7 +172,8 @@ function scheda(p) {
     pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 7 }),
     onEachFeature: (f, l) => {
       l.bindPopup(scheda(f.properties), { maxWidth: 360 });
-      l.bindTooltip(`${titolo(f.properties.comune)} ${f.properties.rif_catastale}`, { sticky: true });
+      l.bindTooltip(`${titolo(f.properties.comune)} ${f.properties.rif_catastale}` +
+        (f.properties.toponimo ? ` · ${f.properties.toponimo}` : ""), { sticky: true });
       l.on("mouseover", () => l.setStyle({ weight: 3 })).on("mouseout", () => strato.resetStyle(l));
     },
   }).addTo(mappa);
