@@ -5,15 +5,7 @@ Finché la versione è `0.x` la struttura dei dati può ancora cambiare.
 
 ## [Non rilasciato]
 
-### Aggiunto
-- Strato **"Proprietà oggi"**: tabella `data/proprieta.csv` con il *tipo* di proprietario attuale di ogni particella della mappa (comune, ente pubblico, privato, misto), da compilare a mano. Mai nomi di privati: lo impongono i test. Guida in `docs/proprieta.md`.
-- Mappa: "Colora per" uso o proprietà, filtro e riga nella scheda di ogni particella.
-- *Aggiorna mappa* aggiunge alla tabella le particelle nuove conservando il compilato; la release allega anche `proprieta.csv`.
-
-### Modificato
-- Mappa: la superficie dell'atto non indicata appare come "non indicata" invece di "0 m²".
-
-## [0.1.0] – 2026-12-02
+## [0.1.0] – 2026-12-03
 
 Prima versione pubblica: lo strato degli **usi civici** della Valle Soana, dai report della Regione Piemonte alla mappa web.
 
@@ -24,7 +16,12 @@ Prima versione pubblica: lo strato degli **usi civici** della Valle Soana, dai r
 - Lista di lavoro per la verifica manuale: `da_verificare.csv`, 133 voci (29 ad alta priorità).
 
 ### Mappa
-- Mappa web su GitHub Pages: filtri per comune, uso e affidabilità; scheda di ogni particella con i dati dell'atto; funziona da telefono.
+- Mappa web su GitHub Pages: filtri per comune, uso e affidabilità; scheda di ogni particella con i dati dell'atto; funziona da telefono. La superficie non indicata nell'atto appare come "non indicata".
+
+### Proprietà
+- Strato **"Proprietà oggi"**: tabella `data/proprieta.csv` con il *tipo* di proprietario attuale di ogni particella della mappa (comune, ente pubblico, privato, misto), da compilare a mano. Mai nomi di privati: lo impongono i test. Guida in `docs/proprieta.md`.
+- Mappa: "Colora per" uso o proprietà, filtro e riga nella scheda di ogni particella.
+- *Aggiorna mappa* aggiunge alla tabella le particelle nuove conservando il compilato; la release allega anche `proprieta.csv`.
 
 ### Automazione
 - *Aggiorna mappa*: scarica la cartografia catastale, rifà l'abbinamento e la lista di verifica (3 febbraio, 3 agosto o a mano).
