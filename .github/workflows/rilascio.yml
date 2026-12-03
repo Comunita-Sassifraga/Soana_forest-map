@@ -55,6 +55,7 @@ jobs:
              data/processed/usi_civici/particelle_non_trovate.csv \
              data/processed/usi_civici/da_verificare.csv \
              data/toponimi.csv \
+             data/proprieta.csv \
              allegati/
           (cd allegati && sha256sum -- * > SHA256SUMS.txt)
           ls -la allegati

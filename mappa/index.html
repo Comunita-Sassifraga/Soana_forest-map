@@ -61,6 +61,17 @@
     <h2>Comune</h2>
     <div id="filtro-comune"></div>
 
+    <h2>Colora per</h2>
+    <div id="modo">
+      <label><input type="radio" name="modo" value="uso" checked>Uso (qualità catastale)</label>
+      <label><input type="radio" name="modo" value="prop">Proprietà oggi</label>
+    </div>
+
+    <h2>Proprietà oggi</h2>
+    <div id="filtro-prop"></div>
+    <p class="piccolo">Solo il <i>tipo</i> di proprietario, verificato a mano: nessun nome di privati.
+      <a href="https://github.com/Comunita-Sassifraga/Soana_forest-map/blob/main/docs/proprieta.md">Come contribuire</a>.</p>
+
     <h2>Uso (qualità catastale)</h2>
     <div id="filtro-uso"></div>
 
@@ -102,6 +113,36 @@ const IN_REPO = location.pathname.includes("/mappa/");
 const percorsi = f => IN_REPO ? [`../data/processed/usi_civici/${f}`, `dati/${f}`] : [`dati/${f}`, `../data/processed/usi_civici/${f}`];
 const FONTI_DATI = percorsi("particelle.geojson");
 const FONTI_MANCANTI = percorsi("particelle_non_trovate.csv");
+const FONTI_PROPRIETA = IN_REPO ? ["../data/proprieta.csv", "dati/proprieta.csv"] : ["dati/proprieta.csv", "../data/proprieta.csv"];
+const PROP = {
+  comune:         ["Comune",                      "#2b6cb0"],
+  ente_pubblico:  ["Altro ente pubblico",         "#6b46c1"],
+  misto:          ["Misto (pubblico e privato)",  "#d69e2e"],
+  privato:        ["Privato",                     "#dd6b20"],
+  non_verificato: ["Non ancora verificato",       "#cbd5e0"],
+};
+let modo = "uso";
+
+// CSV semplice (RFC 4180: virgolette, virgole e a capo dentro i campi)
+function leggiCSV(testo) {
+  const righe = []; let riga = [], campo = "", virg = false;
+  for (let i = 0; i < testo.length; i++) {
+    const c = testo[i];
+    if (virg) {
+      if (c === '"' && testo[i + 1] === '"') { campo += '"'; i++; }
+      else if (c === '"') virg = false;
+      else campo += c;
+    } else if (c === '"') virg = true;
+    else if (c === ",") { riga.push(campo); campo = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && testo[i + 1] === "\n") i++;
+      riga.push(campo); campo = ""; if (riga.some(x => x !== "")) righe.push(riga); riga = [];
+    } else campo += c;
+  }
+  if (campo !== "" || riga.length) { riga.push(campo); righe.push(riga); }
+  const [testa, ...corpo] = righe;
+  return corpo.map(r => Object.fromEntries(testa.map((h, j) => [h, r[j] ?? ""])));
+}
 
 const mappa = L.map("mappa", { zoomControl: true }).setView([45.51, 7.55], 12);
 const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
@@ -129,12 +170,21 @@ async function primoDisponibile(urls, tipo) {
   return { url: null, dati: null };
 }
 
+function testoProprieta(p) {
+  const r = p._propRiga;
+  if (!r || !r.tipo_proprieta) return "non ancora verificata";
+  let t = (PROP[r.tipo_proprieta] || [r.tipo_proprieta])[0];
+  if (r.ente) t += ` – ${r.ente}`;
+  return t + ` (verificato il ${dataIt(r.data_verifica)}, fonte: ${r.fonte})`;
+}
+
 function stile(f) {
   const p = f.properties;
   const c = CORR.find(c => c[0] === corrDi(p));
   const affrancato = (p.status || "").includes("AFFRANCATO");
   return { color: affrancato ? "#c0392b" : c[3], weight: affrancato ? 2.5 : 1.2, dashArray: affrancato ? "4 3" : c[4],
-           fillColor: USI[(p.uso || "").split(",")[0].trim()] || ALTRO, fillOpacity: c[5] };
+           fillColor: modo === "prop" ? PROP[p._prop || "non_verificato"][1] : (USI[(p.uso || "").split(",")[0].trim()] || ALTRO),
+           fillOpacity: c[5] };
 }
 
 function scheda(p) {
@@ -144,7 +194,8 @@ function scheda(p) {
     ["Abbinamento", p.corrispondenza],
     ["Località", p.toponimo ? (p.toponimo + (p.localita && p.localita !== p.toponimo ? ` (nell'atto: ${p.localita})` : ""))
                  : (p.localita || "").trim() === '"' ? "non indicata (nell'atto: \" = idem)" : p.localita],
-    ["Uso", p.uso], ["Superficie (atto)", mq(p.superficie_mq)],
+    ["Proprietà oggi", testoProprieta(p)],
+    ["Uso", p.uso], ["Superficie (atto)", Number(p.superficie_mq) > 0 ? mq(p.superficie_mq) : "non indicata"],
     ["Stato", p.status], ["Atto", `${p.forma || ""} – ${p.tipo || ""}`], ["Data atto", dataIt(p.data)], ["Note", p.note],
   ].filter(([, v]) => v);
   return `<table class="scheda">${righe.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
@@ -159,13 +210,22 @@ function scheda(p) {
     return;
   }
   const feats = dati.features;
+  const { dati: csvProp } = await primoDisponibile(FONTI_PROPRIETA, "text");
+  const proprieta = new Map((csvProp ? leggiCSV(csvProp) : [])
+    .map(r => [`${r.comune}|${r.foglio}|${r.particella}`, r]));
+  feats.forEach(f => {
+    const p = f.properties, r = proprieta.get(`${p.comune}|${p.foglio}|${p.particella}`);
+    p._propRiga = r;
+    p._prop = r && r.tipo_proprieta in PROP ? r.tipo_proprieta : "non_verificato";
+  });
+  const props = Object.keys(PROP).filter(k => feats.some(f => f.properties._prop === k));
   const comuni = [...new Set(feats.map(f => f.properties.comune))].sort();
   const usoDi = p => (p.uso || "").split(",")[0].trim();
   feats.forEach(f => { f.properties._uso = usoDi(f.properties); f.properties._corr = corrDi(f.properties); });
   const usi = Object.keys(USI).filter(u => feats.some(f => f.properties._uso === u))
     .concat([...new Set(feats.map(f => f.properties._uso))].filter(u => !(u in USI)));
   const corrs = CORR.map(c => c[0]).filter(k => feats.some(f => f.properties._corr === k));
-  const attivi = { comune: new Set(comuni), _uso: new Set(usi), _corr: new Set(corrs) };
+  const attivi = { comune: new Set(comuni), _uso: new Set(usi), _corr: new Set(corrs), _prop: new Set(props) };
 
   const strato = L.geoJSON(null, {
     style: stile,
@@ -195,13 +255,16 @@ function scheda(p) {
   }
   filtri("filtro-comune", "comune", comuni);
   filtri("filtro-uso", "_uso", usi, u => `background:${USI[u] || ALTRO}`);
+  filtri("filtro-prop", "_prop", props, k => `background:${PROP[k][1]}`, k => PROP[k][0]);
+  document.getElementById("modo").addEventListener("change", e => { modo = e.target.value; strato.setStyle(stile); });
   filtri("filtro-corr", "_corr", corrs, k => { const c = CORR.find(c => c[0] === k);
     return `background:rgba(140,192,106,${c[5]});border:2px ${c[4] ? "dashed" : "solid"} ${c[3]}`; },
     k => CORR.find(c => c[0] === k)[2]);
 
   function disegna(adatta) {
     mappa.invalidateSize();
-    const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi._uso.has(f.properties._uso) && attivi._corr.has(f.properties._corr));
+    const vis = feats.filter(f => attivi.comune.has(f.properties.comune) && attivi._uso.has(f.properties._uso)
+      && attivi._corr.has(f.properties._corr) && attivi._prop.has(f.properties._prop));
     strato.clearLayers().addData({ type: "FeatureCollection", features: vis });
     document.getElementById("n-mappa").textContent = nAtto(vis).toLocaleString("it-IT");
     const ha = vis.reduce((s, f) => s + (Number(f.properties.superficie_mq) || 0), 0) / 10000;

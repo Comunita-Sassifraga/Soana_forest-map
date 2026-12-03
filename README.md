@@ -34,6 +34,8 @@ Il primo strato è quello degli **usi civici**: gli atti e le particelle catasta
 | Solo posizione indicativa: la particella madre oggi è molto più grande o più piccola | 67 |
 | Non collocabili ([elenco](data/processed/usi_civici/particelle_non_trovate.csv)) | 7 |
 
+🏛️ **Proprietà oggi**: per ogni particella si sta ricostruendo *che tipo* di soggetto la possiede ora (Comune, ente pubblico, privato), senza nomi di privati. Tabella: [`data/proprieta.csv`](data/proprieta.csv), istruzioni: [docs/proprieta.md](docs/proprieta.md).
+
 🔎 **Serve aiuto per la verifica**: le voci incerte sono raccolte, con priorità e cosa fare, in [`da_verificare.csv`](data/processed/usi_civici/da_verificare.csv) (133 voci, 29 ad alta priorità). Come si fa: [docs/verifica.md](docs/verifica.md).
 
 Quasi tutte le particelle hanno stato **LEGITTIMATO**: erano terre civiche occupate da privati e l'occupazione è stata regolarizzata negli anni '30 con un canone (L. 1766/1927, art. 9). Non sono quindi, di norma, l'attuale demanio civico collettivo: per quello servono altre fonti (vedi [docs/usi_civici.md](docs/usi_civici.md)).
@@ -43,6 +45,8 @@ Quasi tutte le particelle hanno stato **LEGITTIMATO**: erano terre civiche occup
 ```
 data/
   comuni.csv                     codici ISTAT e catastali dei 3 comuni
+  toponimi.csv                   località degli atti -> toponimo normalizzato
+  proprieta.csv                  tipo di proprietà attuale (compilato a mano, niente nomi di privati)
   raw/usi_civici/                report .xls originali, NON modificati
   raw/catasto/                   cartografia catastale scaricata (esclusa da git)
   processed/usi_civici/
@@ -56,6 +60,7 @@ scripts/
   catasto_scarica.py             scarica la cartografia catastale dei 3 comuni
   usi_civici_catasto.py          CSV + cartografia catastale -> GeoJSON
   lista_verifica.py              GeoJSON -> lista delle particelle da verificare
+  proprieta_modello.py           aggiunge a proprieta.csv le particelle nuove della mappa
 mappa/index.html                 la mappa web (Leaflet)
 .github/workflows/
   verifica.yml                   test a ogni modifica

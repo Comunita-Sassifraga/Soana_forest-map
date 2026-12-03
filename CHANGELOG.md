@@ -5,6 +5,14 @@ Finché la versione è `0.x` la struttura dei dati può ancora cambiare.
 
 ## [Non rilasciato]
 
+### Aggiunto
+- Strato **"Proprietà oggi"**: tabella `data/proprieta.csv` con il *tipo* di proprietario attuale di ogni particella della mappa (comune, ente pubblico, privato, misto), da compilare a mano. Mai nomi di privati: lo impongono i test. Guida in `docs/proprieta.md`.
+- Mappa: "Colora per" uso o proprietà, filtro e riga nella scheda di ogni particella.
+- *Aggiorna mappa* aggiunge alla tabella le particelle nuove conservando il compilato; la release allega anche `proprieta.csv`.
+
+### Modificato
+- Mappa: la superficie dell'atto non indicata appare come "non indicata" invece di "0 m²".
+
 ## [0.1.0] – 2026-12-02
 
 Prima versione pubblica: lo strato degli **usi civici** della Valle Soana, dai report della Regione Piemonte alla mappa web.
