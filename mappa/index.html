@@ -34,6 +34,12 @@
   table.scheda td:first-child { color:var(--muted); white-space:nowrap; }
   #vuoto { display:none; position:absolute; z-index:1000; top:50%; left:50%; transform:translate(-50%,-50%); background:#fff; padding:16px 20px; border-radius:8px; box-shadow:0 2px 12px rgba(0,0,0,.2); max-width:380px; }
   #apri { display:none; }
+  .posizione a { display:flex !important; align-items:center; justify-content:center; cursor:pointer; color:#333; }
+  .posizione a.attivo { color:#1a73e8; }
+  .posizione a.attesa svg { animation:pulsa 1s ease-in-out infinite; }
+  @keyframes pulsa { 50% { opacity:.3; } }
+  #messaggio { display:none; position:absolute; z-index:1000; left:50%; bottom:28px; transform:translateX(-50%); background:#22302a; color:#fff;
+               padding:8px 14px; border-radius:6px; font-size:13px; max-width:90%; box-shadow:0 2px 8px rgba(0,0,0,.25); }
   @media (max-width: 720px) {
     body { flex-direction:column; }
     #pannello { width:100%; height:auto; max-height:45%; border-right:0; border-bottom:1px solid var(--line); }
@@ -79,6 +85,10 @@
     <div id="filtro-corr"></div>
     <p class="piccolo">Bordo rosso tratteggiato: particella <i>affrancata</i> (canone riscattato).</p>
 
+    <h2>La tua posizione</h2>
+    <p class="piccolo">Il pulsante <b>⌖</b> sotto lo zoom mostra dove sei e in quale particella ti trovi. Utile sul campo, da telefono.
+      La posizione resta sul tuo dispositivo: non viene inviata né salvata.</p>
+
     <h2>Fonti</h2>
     <p class="piccolo">Usi civici: Regione Piemonte, servizio <i>Usi civici consultazione dati</i>.<br>
       Particelle: Agenzia delle Entrate, cartografia catastale (CC-BY 4.0).<br>
@@ -86,7 +96,7 @@
     <p class="piccolo"><a href="https://github.com/Comunita-Sassifraga/Soana_forest-map">Dati, codice e segnalazioni su GitHub</a> · Comunità Sassifraga</p>
   </div>
 </aside>
-<main id="mappa"><div id="vuoto"></div></main>
+<main id="mappa"><div id="vuoto"></div><div id="messaggio" role="status" aria-live="polite"></div></main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -201,6 +211,122 @@ function scheda(p) {
   return `<table class="scheda">${righe.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
 }
 
+// --- Geolocalizzazione -------------------------------------------------------
+// Pulsante sotto lo zoom: segue la posizione del dispositivo (pallino blu + cerchio di precisione)
+// e dice in quale particella degli atti ci si trova. Tutto avviene nel browser: nulla viene inviato.
+
+let timerMessaggio;
+function messaggio(testo, ms = 6000) {
+  const el = document.getElementById("messaggio");
+  el.textContent = testo; el.style.display = "block";
+  clearTimeout(timerMessaggio);
+  if (ms) timerMessaggio = setTimeout(() => { el.style.display = "none"; }, ms);
+}
+
+// Punto dentro un anello [[lng, lat], …] (ray casting)
+function dentroAnello(x, y, anello) {
+  let dentro = false;
+  for (let i = 0, j = anello.length - 1; i < anello.length; j = i++) {
+    const [xi, yi] = anello[i], [xj, yj] = anello[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+// Primo anello = perimetro, gli altri = buchi
+const dentroPoligono = (x, y, anelli) => dentroAnello(x, y, anelli[0]) && !anelli.slice(1).some(a => dentroAnello(x, y, a));
+function contiene(geom, ll) {
+  if (!geom) return false;
+  if (geom.type === "Polygon") return dentroPoligono(ll.lng, ll.lat, geom.coordinates);
+  if (geom.type === "MultiPolygon") return geom.coordinates.some(p => dentroPoligono(ll.lng, ll.lat, p));
+  return false; // i punti (posizione solo indicativa) non hanno un'area
+}
+
+function attivaPosizione(feats) {
+  const area = L.geoJSON({ type: "FeatureCollection", features: feats }).getBounds().pad(0.3);
+  let attivo = false, primo = true, chiave = null, pallino = null, cerchio = null;
+
+  const Controllo = L.Control.extend({
+    options: { position: "topleft" },
+    onAdd() {
+      const div = L.DomUtil.create("div", "leaflet-bar posizione");
+      const a = L.DomUtil.create("a", "", div);
+      a.href = "#"; a.setAttribute("role", "button");
+      a.title = "Mostra la mia posizione"; a.setAttribute("aria-label", a.title);
+      a.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.on(a, "click", e => { L.DomEvent.preventDefault(e); attivo ? spegni() : accendi(); });
+      this._a = a;
+      return div;
+    },
+  });
+  const ctrl = new Controllo().addTo(mappa);
+  const stato = s => { ctrl._a.classList.toggle("attivo", s === "attivo"); ctrl._a.classList.toggle("attesa", s === "attesa"); };
+
+  function accendi() {
+    if (!("geolocation" in navigator)) return messaggio("Questo browser non permette di leggere la posizione.");
+    if (!window.isSecureContext) return messaggio("La posizione funziona solo con una connessione sicura (https).");
+    attivo = true; primo = true; chiave = null; stato("attesa");
+    messaggio("Cerco la tua posizione…", 0);
+    mappa.locate({ watch: true, enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  }
+
+  function spegni() {
+    attivo = false; mappa.stopLocate(); stato(null);
+    if (pallino) { mappa.removeLayer(pallino); mappa.removeLayer(cerchio); pallino = cerchio = null; }
+    document.getElementById("messaggio").style.display = "none";
+  }
+
+  function testoPopup(trovate, precisione) {
+    const prec = `<p class="piccolo">Precisione: circa ±${Math.round(precisione)} m` +
+      (precisione > 30 ? ". Il confine potrebbe essere vicino: controlla anche le particelle accanto." : ".") + "</p>";
+    if (!trovate.length) return "<b>Sei qui.</b><p>Non sei dentro nessuna particella citata negli atti sugli usi civici.</p>" + prec;
+    return `<b>Sei dentro ${trovate.length > 1 ? "queste particelle" : "questa particella"}:</b>` +
+      trovate.map(f => scheda(f.properties)).join("<hr>") + prec;
+  }
+
+  mappa.on("locationfound", e => {
+    stato("attivo");
+    const trovate = feats.filter(f => contiene(f.geometry, e.latlng));
+    const nuovaChiave = trovate.map(f => f.properties.rif_catastale + f.properties.comune).join("|");
+    if (!pallino) {
+      cerchio = L.circle(e.latlng, { radius: e.accuracy, color: "#1a73e8", weight: 1, fillOpacity: 0.12, interactive: false }).addTo(mappa);
+      pallino = L.circleMarker(e.latlng, { radius: 8, color: "#fff", weight: 3, fillColor: "#1a73e8", fillOpacity: 1 })
+        .bindPopup("", { maxWidth: 360 }).addTo(mappa);
+    }
+    cerchio.setLatLng(e.latlng).setRadius(e.accuracy);
+    pallino.setLatLng(e.latlng).setPopupContent(testoPopup(trovate, e.accuracy));
+
+    if (primo) {
+      primo = false;
+      if (area.contains(e.latlng)) {
+        document.getElementById("messaggio").style.display = "none";
+        mappa.setView(e.latlng, Math.max(mappa.getZoom(), 16));
+        pallino.openPopup();
+      } else {
+        messaggio("Sei fuori dalla Valle Soana: la mappa resta sulle particelle. Il pallino blu segna dove sei.", 8000);
+      }
+    } else if (nuovaChiave !== chiave) {
+      // Entrando o uscendo da una particella si avvisa senza spostare la mappa
+      messaggio(trovate.length ? `Sei entrato in ${titolo(trovate[0].properties.comune)} ${trovate[0].properties.rif_catastale}`
+                               : "Sei uscito dalle particelle degli atti", 4000);
+    }
+    chiave = nuovaChiave;
+  });
+
+  mappa.on("locationerror", e => {
+    if (!attivo) return;
+    // Con una posizione già trovata, un fix mancato o in ritardo (bosco, valle stretta) non ferma il tracciamento
+    if (e.code !== 1 && pallino) return;
+    spegni();
+    messaggio({
+      1: "Permesso negato: consenti l'accesso alla posizione per questo sito nelle impostazioni del browser.",
+      2: "Posizione non disponibile. Prova all'aperto o attiva il GPS.",
+      3: "Non riesco a trovare la posizione in tempo. Riprova all'aperto.",
+    }[e.code] || "Impossibile leggere la posizione.", 8000);
+  });
+}
+
 (async () => {
   const { dati } = await primoDisponibile(FONTI_DATI, "json");
   if (!dati || !dati.features?.length) {
@@ -272,6 +398,7 @@ function scheda(p) {
     if (adatta && vis.length) mappa.fitBounds(strato.getBounds(), { padding: [20, 20] });
   }
   disegna(true);
+  attivaPosizione(feats);
 
   const { url: urlMancanti, dati: mancanti } = await primoDisponibile(FONTI_MANCANTI, "text");
   if (mancanti) {

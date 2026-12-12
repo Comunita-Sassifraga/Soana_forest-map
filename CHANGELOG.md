@@ -5,6 +5,9 @@ Finché la versione è `0.x` la struttura dei dati può ancora cambiare.
 
 ## [Non rilasciato]
 
+### Mappa
+- **Geolocalizzazione**: pulsante ⌖ sotto lo zoom che mostra la posizione del dispositivo (pallino blu e cerchio di precisione) e la segue mentre ci si sposta. Il popup dice in quale particella degli atti ci si trova, con la sua scheda; entrando o uscendo da una particella compare un avviso. Fuori dalla Valle Soana la mappa non si sposta. La posizione resta nel browser: non viene inviata né salvata.
+
 ## [0.1.0] – 2026-12-03
 
 Prima versione pubblica: lo strato degli **usi civici** della Valle Soana, dai report della Regione Piemonte alla mappa web.
